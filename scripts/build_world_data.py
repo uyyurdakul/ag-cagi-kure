@@ -17,6 +17,7 @@ Kaynak verileri salt-okur olarak alır:
 from __future__ import annotations
 
 import json
+import os
 import struct
 from pathlib import Path
 
@@ -25,11 +26,11 @@ from PIL import Image
 
 SRC_ROOT = Path(r"C:\Users\yurda\Desktop\Antigravity\Beynim\notes\hikaye-evreni\evren-harita-animasyonu")
 WEB_ROOT = Path(__file__).resolve().parent.parent
-OUT_DATA = WEB_ROOT / "public" / "data"
+OUT_DATA = Path(os.environ["G0_OUT"]) if os.environ.get("G0_OUT") else WEB_ROOT / "public" / "data"   # G0_OUT: ör. public/data/g0_4320
 OUT_DATA.mkdir(parents=True, exist_ok=True)
 
-W = 2048
-H = 1024
+W = int(os.environ.get("G0_W", 2048))     # G0_W=4320 -> 4320x2160 (viewer'ın G0 anahtarı 2048x1024 sabit; bkz. rapor)
+H = W // 2
 SCALE_HW = W / 1024.0
 NH_SRC = 1024
 RADIUS_KM = 6371.0
@@ -106,7 +107,7 @@ def down_src_mask(arr: np.ndarray, size: int = NH_SRC, thr: float = 0.5) -> np.n
 
 
 def build():
-    h_src = np.load(SRC_ROOT / "doku_v4" / "h_final.npy").astype(np.float32)
+    h_src = np.load(SRC_ROOT / "doku_v5" / "h_final.npy").astype(np.float32)
     sinif = np.load(SRC_ROOT / "doku_v2" / "sinif.npz")
     meta = json.loads((SRC_ROOT / "doku_v2" / "meta.json").read_text(encoding="utf-8"))
     ulkeler = json.loads((SRC_ROOT / "doku_v2" / "ulkeler.json").read_text(encoding="utf-8"))
@@ -357,70 +358,23 @@ def build():
     coast_collar = np.exp(-((elev / 160.0) ** 2))
     elev = elev * (1.0 - 0.72 * coast_collar) + elev_soft * (0.72 * coast_collar)
 
-    # ── Fiziksel D8 Hidrolojik Nehir Ağı ve Vadi Oyması ──
-    ocean_f = (~all_land).astype(np.float32)
-    inland_bias = 1.0 - (
-        0.34 * blur_f32(ocean_f, 2.5 * SCALE_HW, wrap_x=True)
-        + 0.33 * blur_f32(ocean_f, 8.0 * SCALE_HW, wrap_x=True)
-        + 0.33 * blur_f32(ocean_f, 22.0 * SCALE_HW, wrap_x=True)
-    )
-    hydro_jitter = fbm_grid(H, W, seed=555, octaves=[(6.0 * SCALE_HW, 1.0), (2.2 * SCALE_HW, 0.5)], wrap_x=True)
-    hydro = np.where(all_land, np.maximum(elev, 12.0) + 280.0 * inland_bias + 35.0 * hydro_jitter, -120.0).astype(np.float32)
-
-    offsets = [(-1, -1, 1.414), (-1, 0, 1.0), (-1, 1, 1.414), (0, -1, 1.0), (0, 1, 1.0), (1, -1, 1.414), (1, 0, 1.0), (1, 1, 1.414)]
-    for _ in range(72):
-        nmin = np.full_like(hydro, 1e9)
-        for dy, dx, _ in offsets:
-            shifted = np.roll(hydro, shift=-dx, axis=1)
-            if dy < 0:
-                shifted = np.pad(shifted[:-1, :], ((1, 0), (0, 0)), mode="edge")
-            elif dy > 0:
-                shifted = np.pad(shifted[1:, :], ((0, 1), (0, 0)), mode="edge")
-            nmin = np.minimum(nmin, shifted)
-        hydro = np.where(all_land & (hydro <= nmin), nmin + 0.35, hydro)
-
-    # En dik iniş komşusunu bul
-    best_drop = np.zeros_like(hydro)
-    target_idx = np.full(H * W, -1, dtype=np.int32)
-    yy_idx, xx_idx = np.mgrid[0:H, 0:W]
-    for dy, dx, dist in offsets:
-        shifted = np.roll(hydro, shift=-dx, axis=1)
-        if dy < 0:
-            shifted = np.pad(shifted[:-1, :], ((1, 0), (0, 0)), mode="edge")
-        elif dy > 0:
-            shifted = np.pad(shifted[1:, :], ((0, 1), (0, 0)), mode="edge")
-        drop = (hydro - shifted) / dist
-        better = all_land & (drop > best_drop)
-        ny = np.clip(yy_idx + dy, 0, H - 1)
-        nx = (xx_idx + dx) % W
-        best_drop = np.where(better, drop, best_drop)
-        target_idx = np.where(better.ravel(), (ny * W + nx).ravel(), target_idx)
-
-    # Yöresel yağış/erime ağırlığı
-    rain_by_reg = np.array([0.0, 1.15, 0.55, 1.45, 1.35, 1.10, 0.14, 0.90, 0.70, 0.0], dtype=np.float32)
-    rain = rain_by_reg[region] * np.where(all_land, 1.0, 0.0)
-    # Yüksek dağ zirvelerinde ekstra kaynak beslemesi
-    rain += np.where(all_land & (elev > 1400.0), 0.75, 0.0)
-
-    flow_acc = rain.ravel().copy()
-    front = rain.ravel().copy()
-    land_flat = all_land.ravel()
-    valid_step = land_flat & (target_idx >= 0)
-    src_cells = np.where(valid_step)[0]
-    dst_cells = target_idx[src_cells]
-    for _ in range(220):
-        vals = front[src_cells]
-        if float(vals.max()) < 0.05:
-            break
-        nxt = np.zeros_like(front)
-        np.add.at(nxt, dst_cells, vals)
-        nxt *= land_flat
-        flow_acc += nxt
-        front = nxt
-
-    flow_grid = flow_acc.reshape(H, W)
-    # Ana ve orta nehir akarsu kanalları: çapraz D8 adımlarında boncuklanmayı önlemek için 4-komşu köprüleme
-    river_raw = np.clip((np.log1p(flow_grid) - 3.38) / 3.3, 0.0, 1.0) * all_land
+    # ── v0.5 nehir ağı: betik/hidroloji_v05.py zincirleri (Priority-Flood + rastgele tek alıcı, Strahler) küreye çizilir ──
+    # Eski D8 (72 tur çukur doldurma + 220 tur birikim) kaldırıldı: nehirler artık v0.5 hidrolojisinden gelir.
+    from PIL import ImageDraw
+    zinc = json.loads((SRC_ROOT / "v05" / "nehir_zincirleri_v05.json").read_text(encoding="utf-8"))["segments"]
+    rim = Image.new("L", (W, H), 0)
+    dr_ = ImageDraw.Draw(rim)
+    def to_px(gx, gy):
+        lo = (gx - 0.5 - LON_ORIGIN_GX) * LON_SCALE
+        la = LAT_ORIGIN_DEG - (gy - 0.5 - LAT_ORIGIN_GY) * LAT_SCALE
+        return (lo + 180.0) * W / 360.0 - 0.5, (90.0 - la) * H / 180.0 - 0.5
+    for sg in sorted(zinc, key=lambda q: q["area_cells"]):
+        val = float(np.clip((np.log(max(sg["area_cells"], 1.0)) - np.log(150.0)) / (np.log(60000.0) - np.log(150.0)), 0.0, 1.0)) * 0.78 + 0.22
+        wpx = 1 if val < 0.62 else (2 if val < 0.9 else 3)
+        pp = [to_px(q[0], q[1]) for q in sg["pts"]]
+        dr_.line(pp, fill=int(round(val * 255)), width=wpx, joint="curve")
+    flow_grid = np.asarray(rim, dtype=np.float32) / 255.0
+    river_raw = flow_grid * all_land
     r_left = np.roll(river_raw, 1, axis=1)
     r_right = np.roll(river_raw, -1, axis=1)
     r_up = np.pad(river_raw[:-1, :], ((1, 0), (0, 0)), mode="edge")

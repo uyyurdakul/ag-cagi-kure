@@ -1,0 +1,163 @@
+{
+ "schema": "weavers-iklim2",
+ "width": 1024,
+ "height": 512,
+ "orientation": "eşdikdörtgen, satır 0 = 90°K, sütun 0 = -180°; k0 = Ocak",
+ "inputs": [
+  "planet_elev.i16 (G0, 2x2 ortalama)",
+  "sim/iklim_sicaklik_aylik.i16",
+  "sim/gezegen_parametreleri.json"
+ ],
+ "script": "scripts/sim_ruzgar_akinti.py",
+ "files": {
+  "ruzgar_u_aylik.i8": {
+   "shape": [
+    12,
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "10 m rüzgâr doğu bileşeni [12][512][1024], m/s = değer*0,2"
+  },
+  "ruzgar_v_aylik.i8": {
+   "shape": [
+    12,
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "10 m rüzgâr kuzey bileşeni [12][512][1024], m/s = değer*0,2"
+  },
+  "ruzgar_u_yillik.i8": {
+   "shape": [
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "yıllık ortalama u [512][1024], m/s = değer*0,2"
+  },
+  "ruzgar_v_yillik.i8": {
+   "shape": [
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "yıllık ortalama v [512][1024], m/s = değer*0,2"
+  },
+  "basinc_aylik.u8": {
+   "shape": [
+    12,
+    512,
+    1024
+   ],
+   "dtype": "uint8",
+   "desc": "deniz seviyesi basıncı [12][512][1024], hPa = 980 + değer/4"
+  },
+  "oro_w_aylik.i8": {
+   "shape": [
+    12,
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "orografik dikey hız göstergesi [12][512][1024], m/s = değer*0,01; + rüzgâr üstü (yağış), - rüzgâraltı (gölge)"
+  },
+  "akinti_u.i16": {
+   "shape": [
+    3,
+    512,
+    1024
+   ],
+   "dtype": "int16",
+   "desc": "yüzey akıntısı doğu bileşeni [3][512][1024] (0 yıllık,1 ocak,2 temmuz), m/s = değer/1000"
+  },
+  "akinti_v.i16": {
+   "shape": [
+    3,
+    512,
+    1024
+   ],
+   "dtype": "int16",
+   "desc": "yüzey akıntısı kuzey bileşeni, aynı düzen"
+  },
+  "akinti_sinif.i8": {
+   "shape": [
+    3,
+    512,
+    1024
+   ],
+   "dtype": "int8",
+   "desc": "+1 sıcak (kutba akan), -1 soğuk (ekvatora akan), 0 nötr/zayıf/kara; [3][512][1024]"
+  },
+  "yukselme_aylik.u8": {
+   "shape": [
+    12,
+    512,
+    1024
+   ],
+   "dtype": "uint8",
+   "desc": "kıyı+ekvator yükselme indeksi [12][512][1024], m²/s = değer/40"
+  },
+  "yukselme_yillik.u8": {
+   "shape": [
+    512,
+    1024
+   ],
+   "dtype": "uint8",
+   "desc": "yıllık ortalama yükselme indeksi [512][1024], m²/s = değer/40"
+  },
+  "akinti_psi.f32": {
+   "shape": [
+    3,
+    513,
+    1024
+   ],
+   "dtype": "float32",
+   "desc": "taşınım akım fonksiyonu ψ (m³/s) köşe noktalarında; Sv = değer/1e6"
+  }
+ },
+ "months": [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık"
+ ],
+ "params": {
+  "P_AMP": 1500.0,
+  "K_THERM": 140.0,
+  "ITCZ_K": 0.3,
+  "CD": 0.002,
+  "R_FRIC_AIR": 2e-05,
+  "R_STOMMEL": 2e-06,
+  "H_EFF": 400.0,
+  "H_EKMAN": 40.0
+ },
+ "assertions": {
+  "karada_akinti_sifir": true,
+  "kiyi_yuz_akisi_maks": 0.0,
+  "kiyi_dik_hiz_orani": 0.0,
+  "ticaret_K": -7.7236457575285,
+  "ticaret_G": -7.717325503267605,
+  "batili_K": 7.0881019610383245,
+  "batili_G": 7.097135174713858,
+  "kutup": -6.146225012192111,
+  "itcz_ocak_temmuz_enlem": [
+   -6.15234375,
+   6.15234375
+  ],
+  "psi_subtropik_K_Sv": 35.31999358262386,
+  "psi_subtropik_G_Sv": -23.6782960791613,
+  "bati_dogu_kenar_hiz_orani_medyan": 18.457181930541992,
+  "havza_satir": 85,
+  "muson_ters_donen_kara_orani_5_40": 0.657920446615492
+ },
+ "notes": "Akıntı hızı göreli göstergedir (H_EFF kalibre değil). Kıyı normal akısı köşe-ψ yöntemiyle tam 0. Adalar ψ=0 kabul edildi."
+}

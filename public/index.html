@@ -44,8 +44,8 @@
                 <div class="pop-group">
                   <span class="pop-label">VERİ</span>
                   <div class="chip-grid-3">
-                    <button data-dataset="tectonic" class="data-btn chip-btn active" type="button">TEKTONİK</button>
-                    <button data-dataset="g0" class="data-btn chip-btn" type="button">G0</button>
+                    <button data-dataset="tectonic" class="data-btn chip-btn" type="button">TEKTONİK</button>
+                    <button data-dataset="g0" class="data-btn chip-btn active" type="button">G0</button>
                     <button data-dataset="g15" class="data-btn chip-btn" type="button">G1.5</button>
                   </div>
                 </div>
@@ -243,6 +243,22 @@
                     <button data-proj="sphere" class="proj-btn view-opt-btn active" type="button">3B KÜRE</button>
                     <button data-proj="flat" class="proj-btn view-opt-btn" type="button">DÜZ HARİTA</button>
                     <button id="btn-export-flat" class="view-opt-btn hidden" type="button" aria-label="Düz haritayı 4096×2160 PNG (300 dpi) olarak dışa aktar">DIŞA AKTAR</button>
+                  </div>
+                </div>
+                <div class="view-divider"></div>
+                <div class="pop-group">
+                  <span class="pop-label">KATMANLAR</span>
+                  <button id="btn-toggle-wind" class="view-toggle-btn" type="button" aria-pressed="false">
+                    <span>RÜZGÂR</span>
+                    <span id="lbl-wind-state" class="mono view-state-pill">KAPALI</span>
+                  </button>
+                  <button id="btn-toggle-current" class="view-toggle-btn" type="button" aria-pressed="false">
+                    <span>AKINTI</span>
+                    <span id="lbl-current-state" class="mono view-state-pill">KAPALI</span>
+                  </button>
+                  <div class="slider-row">
+                    <div class="slider-head"><span>MEVSİM (AY)</span><span id="val-flow-month" class="mono">Ocak</span></div>
+                    <input id="rng-flow-month" type="range" min="0" max="11" step="1" value="0" aria-label="Rüzgâr ve akıntı ayı">
                   </div>
                 </div>
                 <div class="view-divider"></div>

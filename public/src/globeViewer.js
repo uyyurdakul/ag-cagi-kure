@@ -13,6 +13,7 @@ import {
 import { createWeatherSim, MAX_EVENTS } from './weatherSim.js';
 import { buildDetailTexture, buildTopoAuxTexture, buildWeatherSpriteTexture, enableAnisotropy } from './detailTextures.js';
 import { TOWER_STATUS, SETTLEMENT_KIND } from './store.js';
+import { createFlow } from './flowLayer.js';
 import { FLAT_W, FLAT_H, FLAT_YMAX, flatYOf, latOfFlatY } from './flatProj.js';
 
 const DEG2RAD = Math.PI / 180;
@@ -184,6 +185,9 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     showContours: false,
     showRings: true,
     showArcs: true,
+    showWind: false,
+    showCurrent: false,
+    flowMonth: 0.5,
     sunAzDeg: 300,
     sunElDeg: 24,
     tool: 'orbit',
@@ -267,6 +271,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let panVelLon = 0;
   let solidVao, solidBuf, solidVertCount = 0;
   let overlayVao, overlayBuf, overlayVertCount = 0;
+  let flowVao, flowBuf;
+  const flow = createFlow();
   let fxLineVao, fxLineBuf, fxLineVertCount = 0;
   let fxQuadVao, fxQuadBuf, fxQuadCount = 0;
   let lastFrameMs = 0;
@@ -437,6 +443,19 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     gl.bindVertexArray(overlayVao);
     overlayBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, overlayBuf);
+    for (const [name, size, offset] of [['aSpherePos', 3, 0], ['aFlatPos', 3, 12], ['aColor', 4, 24]]) {
+      const loc = gl.getAttribLocation(overlayProg, name);
+      if (loc >= 0) {
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 40, offset);
+      }
+    }
+    gl.bindVertexArray(null);
+
+    flowVao = gl.createVertexArray();
+    gl.bindVertexArray(flowVao);
+    flowBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, flowBuf);
     for (const [name, size, offset] of [['aSpherePos', 3, 0], ['aFlatPos', 3, 12], ['aColor', 4, 24]]) {
       const loc = gl.getAttribLocation(overlayProg, name);
       if (loc >= 0) {
@@ -1276,7 +1295,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     // Hareketsiz/boşta: 2,5 sn sonra ~15 kare/sn'ye kıs (hava/dalga animasyonu sürer)
     const sig = viewState.targetLat + '|' + viewState.targetLon + '|' + viewState.range + '|' + viewState.heading + '|' + viewState.tilt + '|' + viewState.projMix + '|' + viewState.projTarget + '|' + viewState.flatX + '|' + viewState.flatY + '|' + viewState.flatHalfH + '|' + viewState.sunAzDeg + '|' + viewState.sunElDeg + '|' + viewState.mode + '|' + viewState.relief + '|' + viewState.showForest + viewState.showRivers + viewState.showWater + viewState.showClouds + viewState.showEvents + viewState.showGrid + viewState.showCountries + viewState.showContours + '|' + dataKind + '|' + (viewState.flyAnim ? 1 : 0) + '|' + dragging + '|' + overlayDirty + '|' + (Math.abs(panVelLat) + Math.abs(panVelLon) > 1e-6) + '|' + simState.myr + '|' + Math.round(simState.hourOfDay * 4);
     if (sig !== lastSig) { lastSig = sig; lastMoveT = now; }
-    const moving = now - lastMoveT < 350 || simState.mode === 'geology';
+    const moving = now - lastMoveT < 350 || simState.mode === 'geology' || ((viewState.showWind || viewState.showCurrent) && dataKind !== 'tectonic');
     if (!moving && !window.__noIdle && now - lastMoveT > 2500 && now - lastDrawT < 50) {
       requestAnimationFrame(render);
       return;
@@ -1629,6 +1648,25 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         gl.disable(gl.BLEND);
       }
 
+      // 5. Rüzgâr / akıntı akış izleri (yalnız G0/G1.5; sphere↔flat aynı köşe düzeniyle)
+      if ((viewState.showWind || viewState.showCurrent) && dataKind !== 'tectonic' && !exporting) {
+        const __t0 = performance.now(); const r = flow.build({ wind: viewState.showWind, cur: viewState.showCurrent }, viewState.flowMonth, dtSec, { latLonToSphere, flatYOf, dispRadiusAt });
+        window.__flowV = r.verts; window.__flowMs = (window.__flowMs || 0) * 0.9 + (performance.now() - __t0) * 0.1; if (r.verts > 0) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+          gl.useProgram(overlayProg);
+          gl.bindVertexArray(flowVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, flowBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, r.data.subarray(0, r.floats), gl.DYNAMIC_DRAW);
+          gl.uniformMatrix4fv(gl.getUniformLocation(overlayProg, 'uMVP'), false, mvp);
+          gl.uniform1f(gl.getUniformLocation(overlayProg, 'uProjMix'), viewState.projMix);
+          gl.drawArrays(gl.LINES, 0, r.verts);
+          gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+          gl.disable(gl.BLEND);
+        }
+      }
+
       if (!exporting) syncPinsDOM();
     }
   }
@@ -1969,6 +2007,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     return out.buffer;
   }
 
+  const DEFAULT_DATASET = 'g0'; // Utku kararı (2026-12-08): varsayılan v0.4/v0.5 coğrafyası; 'tectonic' menüden seçilir
+
   async function init() {
     starProg = createProgram(gl, STAR_VS, STAR_FS);
     terrainProg = createProgram(gl, TERRAIN_VS, TERRAIN_FS);
@@ -2006,6 +2046,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
     let g0Meta = null;
     try {
+      if (DEFAULT_DATASET === 'g0') throw new Error('varsayılan: v0.4/v0.5 coğrafyası (G0)');
       const [tMetaRes, tElBuf, tMtBuf, tRvBuf, tDgBuf] = await Promise.all([
         fetch('./data/tectonic/world_tectonic.json'),
         fetchBinGz('./data/tectonic/elev.i16.gz'),
@@ -2133,7 +2174,26 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     }
     overlayDirty = true;
     requestAnimationFrame(render);
+    if (dataKind !== 'tectonic') loadTectonicBackground();
     return WORLD;
+  }
+
+  // Varsayılan veri G0'dır; tektonik dünya menüden seçilebilsin diye arka planda hazırlanır
+  async function loadTectonicBackground() {
+    try {
+      const [tMetaRes, tElBuf, tMtBuf, tRvBuf, tDgBuf] = await Promise.all([
+        fetch('./data/tectonic/world_tectonic.json'),
+        fetchBinGz('./data/tectonic/elev.i16.gz'),
+        fetchBinGz('./data/tectonic/meta.u8.gz'),
+        fetchBinGz('./data/tectonic/river.u8.gz'),
+        fetchBinGz('./data/tectonic/diag.u8.gz')
+      ]);
+      if (!tMetaRes.ok) return;
+      const tw = await tMetaRes.json();
+      tectonicData = { e: new Int16Array(tElBuf), m: new Uint8Array(tMtBuf), r: new Uint8Array(tRvBuf), d: new Uint8Array(tDgBuf), w: tw.width, h: tw.height, setup: tw.setup, vents: tw.vents, params: tw.params, metrics: tw.metrics ? { ...tw.metrics, activeSystems: 0 } : undefined };
+    } catch (err) {
+      console.warn('Tektonik veri yüklenemedi:', err.message);
+    }
   }
 
   function uploadData(e, m, r, w = WORLD?.width || 2048, h = WORLD?.height || 1024, d = null) {
@@ -2227,6 +2287,13 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
   return {
     setDataset,
+    async setFlowLayer(kind, on) {
+      if (kind === 'wind') viewState.showWind = on; else viewState.showCurrent = on;
+      if (!on) return true;
+      try { await (kind === 'wind' ? flow.loadWind() : flow.loadCur()); return true; }
+      catch (err) { console.warn('Akış verisi yüklenemedi:', err.message); if (kind === 'wind') viewState.showWind = false; else viewState.showCurrent = false; return false; }
+    },
+    setFlowMonth(m) { viewState.flowMonth = m; },
     getTreeCount: () => treeCount, getDataset: () => dataKind,
     getSimState: () => ({ ...simState }),
     setSimSpeed(mode, mult) {

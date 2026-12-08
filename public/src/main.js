@@ -536,6 +536,30 @@ async function boot() {
     });
   });
 
+  // RÜZGÂR / AKINTI katmanları (yalnız G0/G1.5; tektonikte anlamsız)
+  const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const flowOn = { wind: false, cur: false };
+  function syncFlowUI() {
+    for (const [k, btn, lbl] of [['wind', 'btn-toggle-wind', 'lbl-wind-state'], ['cur', 'btn-toggle-current', 'lbl-current-state']]) {
+      $(btn)?.setAttribute('aria-pressed', String(flowOn[k]));
+      if ($(lbl)) $(lbl).textContent = flowOn[k] ? 'AÇIK' : 'KAPALI';
+    }
+  }
+  for (const [k, btn] of [['wind', 'btn-toggle-wind'], ['cur', 'btn-toggle-current']]) {
+    $(btn)?.addEventListener('click', async () => {
+      if (viewer.getDataset() === 'tectonic') { showToast('Rüzgâr/akıntı yalnız G0 ve G1.5 verisinde'); return; }
+      flowOn[k] = !flowOn[k];
+      syncFlowUI();
+      const ok = await viewer.setFlowLayer(k === 'wind' ? 'wind' : 'cur', flowOn[k]);
+      if (!ok) { flowOn[k] = false; syncFlowUI(); showToast('İklim verisi yüklenemedi'); }
+    });
+  }
+  $('rng-flow-month')?.addEventListener('input', (e) => {
+    const m = Number(e.target.value);
+    $('val-flow-month').textContent = MONTHS_TR[m];
+    viewer.setFlowMonth(m + 0.5);
+  });
+
   // Simülasyon zaman denetimi & parametreleri
   function readSimParams() {
     return {
