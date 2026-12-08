@@ -1,0 +1,298 @@
+{
+  "schema": "weavers-world-g0",
+  "radiusKm": 6371.0,
+  "width": 2048,
+  "height": 1024,
+  "elevMinM": -10000,
+  "elevMaxM": 6000,
+  "hasRivers": true,
+  "countries": [
+    {
+      "id": "alazken",
+      "code": 1,
+      "name": "ALAZKEN",
+      "people": "Alazlar",
+      "energy": "Rüzgâr & Güneş",
+      "color": "#4ea8c9",
+      "zoomDist": 2.3,
+      "centerLat": 17.13,
+      "centerLon": -36.06,
+      "targetInstalled": 20,
+      "targetAlive": 11,
+      "stats": [
+        [
+          "İnsan",
+          5
+        ],
+        [
+          "Kaynak",
+          3
+        ],
+        [
+          "Tarım",
+          4
+        ],
+        [
+          "Sanayi",
+          4
+        ],
+        [
+          "Teknoloji",
+          4
+        ],
+        [
+          "Ticaret",
+          4
+        ]
+      ]
+    },
+    {
+      "id": "tamuk",
+      "code": 2,
+      "name": "TAMUK",
+      "people": "Tamu",
+      "energy": "Jeotermal & Su",
+      "color": "#d96b43",
+      "zoomDist": 2.1,
+      "centerLat": 28.25,
+      "centerLon": 54.31,
+      "targetInstalled": 14,
+      "targetAlive": 6,
+      "stats": [
+        [
+          "İnsan",
+          3
+        ],
+        [
+          "Kaynak",
+          2
+        ],
+        [
+          "Tarım",
+          2
+        ],
+        [
+          "Sanayi",
+          5
+        ],
+        [
+          "Teknoloji",
+          5
+        ],
+        [
+          "Ticaret",
+          3
+        ]
+      ]
+    },
+    {
+      "id": "umayri",
+      "code": 3,
+      "name": "UMAYRİ",
+      "people": "Umaylar",
+      "energy": "Akarsu & Delta",
+      "color": "#45b884",
+      "zoomDist": 2.2,
+      "centerLat": -1.78,
+      "centerLon": 24.43,
+      "targetInstalled": 8,
+      "targetAlive": 4,
+      "stats": [
+        [
+          "İnsan",
+          4
+        ],
+        [
+          "Kaynak",
+          3
+        ],
+        [
+          "Tarım",
+          4
+        ],
+        [
+          "Sanayi",
+          2
+        ],
+        [
+          "Teknoloji",
+          2
+        ],
+        [
+          "Ticaret",
+          2
+        ]
+      ]
+    },
+    {
+      "id": "burkudor",
+      "code": 4,
+      "name": "BURKUDOR",
+      "people": "Burkular",
+      "energy": "Yer Isısı & Geçit",
+      "color": "#d9a03b",
+      "zoomDist": 2.15,
+      "centerLat": 28.25,
+      "centerLon": 9.13,
+      "targetInstalled": 6,
+      "targetAlive": 4,
+      "stats": [
+        [
+          "İnsan",
+          2
+        ],
+        [
+          "Kaynak",
+          5
+        ],
+        [
+          "Tarım",
+          1
+        ],
+        [
+          "Sanayi",
+          3
+        ],
+        [
+          "Teknoloji",
+          3
+        ],
+        [
+          "Ticaret",
+          3
+        ]
+      ]
+    },
+    {
+      "id": "edilva",
+      "code": 5,
+      "name": "EDİLVA",
+      "people": "Ediller",
+      "energy": "Nehir & Rüzgâr",
+      "color": "#c9b449",
+      "zoomDist": 2.2,
+      "centerLat": 44.93,
+      "centerLon": 2.57,
+      "targetInstalled": 5,
+      "targetAlive": 3,
+      "stats": [
+        [
+          "İnsan",
+          5
+        ],
+        [
+          "Kaynak",
+          2
+        ],
+        [
+          "Tarım",
+          5
+        ],
+        [
+          "Sanayi",
+          2
+        ],
+        [
+          "Teknoloji",
+          2
+        ],
+        [
+          "Ticaret",
+          5
+        ]
+      ]
+    },
+    {
+      "id": "k4",
+      "code": 6,
+      "name": "K4 · ÇÖL",
+      "people": "Kalibrasyon Ustaları",
+      "energy": "Güneş",
+      "color": "#c97c46",
+      "zoomDist": 2.25,
+      "centerLat": -3.45,
+      "centerLon": -3.55,
+      "targetInstalled": 5,
+      "targetAlive": 3,
+      "stats": [
+        [
+          "İnsan",
+          2
+        ],
+        [
+          "Kaynak",
+          3
+        ],
+        [
+          "Tarım",
+          1
+        ],
+        [
+          "Sanayi",
+          2
+        ],
+        [
+          "Teknoloji",
+          3
+        ],
+        [
+          "Ticaret",
+          4
+        ]
+      ]
+    },
+    {
+      "id": "k1",
+      "code": 7,
+      "name": "K1 · KUZEY",
+      "people": "Kuzey Yaylası",
+      "energy": "Akarsu & Rüzgâr",
+      "color": "#7fb8d9",
+      "zoomDist": 2.1,
+      "centerLat": 56.06,
+      "centerLon": -3.26,
+      "targetInstalled": 2,
+      "targetAlive": 1,
+      "stats": [
+        [
+          "İnsan",
+          1
+        ],
+        [
+          "Kaynak",
+          4
+        ],
+        [
+          "Tarım",
+          1
+        ],
+        [
+          "Sanayi",
+          1
+        ],
+        [
+          "Teknoloji",
+          1
+        ],
+        [
+          "Ticaret",
+          1
+        ]
+      ]
+    }
+  ],
+  "unknownRegions": [
+    {
+      "id": "unk_main",
+      "name": "BİLİNMEYEN TOPRAKLAR",
+      "lat": -43.0,
+      "lon": 148.0
+    },
+    {
+      "id": "unk_west",
+      "name": "BİLİNMEYEN TOPRAKLAR",
+      "lat": -45.0,
+      "lon": -122.0
+    }
+  ]
+}

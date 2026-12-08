@@ -1,0 +1,146 @@
+{
+  "cozunurluk": [
+    2048,
+    1024
+  ],
+  "adim": 120,
+  "kara_yuzde_once": 25.918,
+  "kara_yuzde_sonra": 25.918,
+  "kiyi_kayma_hucre": 0,
+  "kutle_km3_m": {
+    "uplift": 2003713.54,
+    "eroded": 18083074.08,
+    "deposited": 15176611.55,
+    "exported": 2906462.53,
+    "floor_added": 20.96
+  },
+  "kutle_net_iliski_hata": 2.6208716965841112e-08,
+  "erozyon_denge_hata": 6.328620756101045e-16,
+  "yagis_kara_ort_mm": 830,
+  "yagis_kara_piksel_ort_mm": 543,
+  "yagis_kalibrasyon_olcegi": 109.11654118837737,
+  "tam_duz_kara_once": 0.55,
+  "tam_duz_kara_sonra": 0.86,
+  "maks_kot_once": 4478.8564453125,
+  "maks_kot_sonra": 4429.3017578125,
+  "ort_alcalma_m": 8.650109136519372,
+  "bolge_p99_once_sonra": {
+    "Alazken": [
+      1600,
+      1538
+    ],
+    "Tamuk": [
+      3383,
+      3266
+    ],
+    "Umayri": [
+      723,
+      754
+    ],
+    "Burkudor": [
+      3541,
+      3493
+    ],
+    "Edilva": [
+      1531,
+      1503
+    ],
+    "K4": [
+      704,
+      639
+    ],
+    "K1": [
+      1481,
+      1422
+    ],
+    "Bilinmeyen": [
+      3063,
+      3057
+    ]
+  },
+  "nehir_yuzde_kara": 3.38,
+  "biyom_bolge_yuzde": {
+    "Alazken": {
+      "tayga": 1.4,
+      "ılıman orman": 31.0,
+      "çayır": 15.8,
+      "savan": 27.1,
+      "tropik orman": 23.5
+    },
+    "Tamuk": {
+      "tundra": 1.3,
+      "çayır": 61.9,
+      "savan": 20.0,
+      "çöl": 16.7
+    },
+    "Umayri": {
+      "ılıman orman": 3.7,
+      "savan": 49.1,
+      "tropik orman": 46.9
+    },
+    "Burkudor": {
+      "tundra": 2.1,
+      "tayga": 19.2,
+      "ılıman orman": 53.9,
+      "çayır": 1.3,
+      "savan": 3.0,
+      "tropik orman": 20.5
+    },
+    "Edilva": {
+      "tayga": 27.4,
+      "ılıman orman": 70.9,
+      "çayır": 1.7
+    },
+    "K4": {
+      "çayır": 2.0,
+      "savan": 8.9,
+      "çöl": 89.1
+    },
+    "K1": {
+      "tayga": 99.7
+    },
+    "Bilinmeyen": {
+      "tundra": 2.3,
+      "tayga": 79.2,
+      "ılıman orman": 11.8,
+      "çayır": 6.7
+    }
+  },
+  "tamuk_orman_hucre": 0,
+  "cizik_yogunlugu_yuzde": {
+    "once_G1": {
+      "eksen": 0.059,
+      "capraz": 0.071,
+      "toplam": 0.13
+    },
+    "sonra": {
+      "eksen": 0.001,
+      "capraz": 0.002,
+      "toplam": 0.003
+    },
+    "onceki_kosu": {
+      "eksen": 0.004,
+      "capraz": 0.001,
+      "toplam": 0.005
+    }
+  },
+  "zirve_kaybi": {
+    "Alazken": {
+      "p99_kayip_yuzde": 3.9,
+      "maks_kayip_yuzde": 1.3
+    },
+    "Tamuk": {
+      "p99_kayip_yuzde": 3.5,
+      "maks_kayip_yuzde": 0.7
+    },
+    "Burkudor": {
+      "p99_kayip_yuzde": 1.4,
+      "maks_kayip_yuzde": 1.1
+    },
+    "K1": {
+      "p99_kayip_yuzde": 4.0,
+      "maks_kayip_yuzde": 5.9
+    }
+  },
+  "sure_sn": 329
+}

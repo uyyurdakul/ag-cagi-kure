@@ -1,0 +1,178 @@
+[     0s] G1 yükleniyor
+[     0s] kara 25.9%  aktif 328585 hücre  [-8335,4479] m
+[     0s] iklim
+[     1s] Hadley kenarı ≈ 30.0°
+[    16s]   iklim ay 1/12  ortalama q=22.8
+[    22s]   iklim ay 2/12  ortalama q=21.9
+[    29s]   iklim ay 3/12  ortalama q=20.7
+[    35s]   iklim ay 4/12  ortalama q=20.1
+[    42s]   iklim ay 5/12  ortalama q=20.5
+[    48s]   iklim ay 6/12  ortalama q=22.0
+[    55s]   iklim ay 7/12  ortalama q=22.8
+[    61s]   iklim ay 8/12  ortalama q=21.9
+[    67s]   iklim ay 9/12  ortalama q=20.6
+[    74s]   iklim ay 10/12  ortalama q=20.1
+[    80s]   iklim ay 11/12  ortalama q=20.9
+[    87s]   iklim ay 12/12  ortalama q=22.3
+[    87s] yağış: kara ort 543 mm/yıl, deniz 377, kara maks 7530
+[    87s] aşınma
+[    89s]   aşınma 1/120  maks h=4528 ort Δ=-0.1 m  adım 1.6s  lake=29191
+[   107s]   aşınma 11/120  maks h=4484 ort Δ=-1.3 m  adım 1.9s  lake=14934
+[   127s]   aşınma 21/120  maks h=4457 ort Δ=-2.4 m  adım 1.9s  lake=11213
+[   147s]   aşınma 31/120  maks h=4444 ort Δ=-3.3 m  adım 2.1s  lake=9340
+[   167s]   aşınma 41/120  maks h=4437 ort Δ=-4.1 m  adım 2.1s  lake=7988
+[   187s]   aşınma 51/120  maks h=4433 ort Δ=-4.9 m  adım 2.0s  lake=6973
+[   207s]   aşınma 61/120  maks h=4431 ort Δ=-5.5 m  adım 2.0s  lake=6108
+[   227s]   aşınma 71/120  maks h=4430 ort Δ=-6.1 m  adım 2.1s  lake=5632
+[   247s]   aşınma 81/120  maks h=4429 ort Δ=-6.7 m  adım 2.0s  lake=5165
+[   268s]   aşınma 91/120  maks h=4429 ort Δ=-7.3 m  adım 2.0s  lake=4645
+[   288s]   aşınma 101/120  maks h=4429 ort Δ=-7.8 m  adım 2.1s  lake=4306
+[   308s]   aşınma 111/120  maks h=4429 ort Δ=-8.2 m  adım 2.0s  lake=4077
+[   325s]   aşınma 120/120  maks h=4429 ort Δ=-8.7 m  adım 2.0s  lake=3867
+{
+ "cozunurluk": [
+  2048,
+  1024
+ ],
+ "adim": 120,
+ "kara_yuzde_once": 25.918,
+ "kara_yuzde_sonra": 25.918,
+ "kiyi_kayma_hucre": 0,
+ "kutle_km3_m": {
+  "uplift": 2003713.54,
+  "eroded": 18083074.08,
+  "deposited": 15176611.55,
+  "exported": 2906462.53,
+  "floor_added": 20.96
+ },
+ "kutle_net_iliski_hata": 2.6208716965841112e-08,
+ "erozyon_denge_hata": 6.328620756101045e-16,
+ "yagis_kara_ort_mm": 830,
+ "yagis_kara_piksel_ort_mm": 543,
+ "yagis_kalibrasyon_olcegi": 109.11654118837737,
+ "tam_duz_kara_once": 0.55,
+ "tam_duz_kara_sonra": 0.86,
+ "maks_kot_once": 4478.8564453125,
+ "maks_kot_sonra": 4429.3017578125,
+ "ort_alcalma_m": 8.650109136519372,
+ "bolge_p99_once_sonra": {
+  "Alazken": [
+   1600,
+   1538
+  ],
+  "Tamuk": [
+   3383,
+   3266
+  ],
+  "Umayri": [
+   723,
+   754
+  ],
+  "Burkudor": [
+   3541,
+   3493
+  ],
+  "Edilva": [
+   1531,
+   1503
+  ],
+  "K4": [
+   704,
+   639
+  ],
+  "K1": [
+   1481,
+   1422
+  ],
+  "Bilinmeyen": [
+   3063,
+   3057
+  ]
+ },
+ "nehir_yuzde_kara": 3.38,
+ "biyom_bolge_yuzde": {
+  "Alazken": {
+   "tayga": 1.4,
+   "ılıman orman": 31.0,
+   "çayır": 15.8,
+   "savan": 27.1,
+   "tropik orman": 23.5
+  },
+  "Tamuk": {
+   "tundra": 1.3,
+   "çayır": 61.9,
+   "savan": 20.0,
+   "çöl": 16.7
+  },
+  "Umayri": {
+   "ılıman orman": 3.7,
+   "savan": 49.1,
+   "tropik orman": 46.9
+  },
+  "Burkudor": {
+   "tundra": 2.1,
+   "tayga": 19.2,
+   "ılıman orman": 53.9,
+   "çayır": 1.3,
+   "savan": 3.0,
+   "tropik orman": 20.5
+  },
+  "Edilva": {
+   "tayga": 27.4,
+   "ılıman orman": 70.9,
+   "çayır": 1.7
+  },
+  "K4": {
+   "çayır": 2.0,
+   "savan": 8.9,
+   "çöl": 89.1
+  },
+  "K1": {
+   "tayga": 99.7
+  },
+  "Bilinmeyen": {
+   "tundra": 2.3,
+   "tayga": 79.2,
+   "ılıman orman": 11.8,
+   "çayır": 6.7
+  }
+ },
+ "tamuk_orman_hucre": 0,
+ "cizik_yogunlugu_yuzde": {
+  "once_G1": {
+   "eksen": 0.059,
+   "capraz": 0.071,
+   "toplam": 0.13
+  },
+  "sonra": {
+   "eksen": 0.001,
+   "capraz": 0.002,
+   "toplam": 0.003
+  },
+  "onceki_kosu": {
+   "eksen": 0.004,
+   "capraz": 0.001,
+   "toplam": 0.005
+  }
+ },
+ "zirve_kaybi": {
+  "Alazken": {
+   "p99_kayip_yuzde": 3.9,
+   "maks_kayip_yuzde": 1.3
+  },
+  "Tamuk": {
+   "p99_kayip_yuzde": 3.5,
+   "maks_kayip_yuzde": 0.7
+  },
+  "Burkudor": {
+   "p99_kayip_yuzde": 1.4,
+   "maks_kayip_yuzde": 1.1
+  },
+  "K1": {
+   "p99_kayip_yuzde": 4.0,
+   "maks_kayip_yuzde": 5.9
+  }
+ },
+ "sure_sn": 329
+}
+[   330s] TAMAM: assert'ler geçti

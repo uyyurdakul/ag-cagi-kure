@@ -1,0 +1,147 @@
+{
+  "piksel_km": {
+    "min": 16.4,
+    "ort": 18.1,
+    "maks": 19.5
+  },
+  "kara_alan_yuzde": 20.9,
+  "tam_duz_kara_yuzde": {
+    "kara_buz_haric": 0.45,
+    "buz_dahil": 0.43,
+    "olcut": "3x3 komsulukta kot farki < 5 m"
+  },
+  "bolge_kot_m": {
+    "Alazken": {
+      "piksel": 59217,
+      "p50": 262,
+      "p95": 968,
+      "p99": 1585,
+      "maks": 2483
+    },
+    "Tamuk": {
+      "piksel": 12857,
+      "p50": 268,
+      "p95": 2276,
+      "p99": 3424,
+      "maks": 3743
+    },
+    "Umayri": {
+      "piksel": 35653,
+      "p50": 259,
+      "p95": 343,
+      "p99": 740,
+      "maks": 2027
+    },
+    "Burkudor(K3)": {
+      "piksel": 28504,
+      "p50": 947,
+      "p95": 2917,
+      "p99": 3530,
+      "maks": 4481
+    },
+    "Edilva": {
+      "piksel": 14072,
+      "p50": 248,
+      "p95": 1310,
+      "p99": 1541,
+      "maks": 1981
+    },
+    "K4": {
+      "piksel": 31832,
+      "p50": 291,
+      "p95": 445,
+      "p99": 707,
+      "maks": 1815
+    },
+    "K1": {
+      "piksel": 10988,
+      "p50": 284,
+      "p95": 986,
+      "p99": 1484,
+      "maks": 2610
+    },
+    "Bilinmeyen": {
+      "piksel": 119139,
+      "p50": 1485,
+      "p95": 2739,
+      "p99": 3067,
+      "maks": 3383
+    },
+    "Kutup buzu": {
+      "piksel": 18882,
+      "p50": 87,
+      "p95": 148,
+      "p99": 156,
+      "maks": 168
+    }
+  },
+  "kiyi_basamagi_m": {
+    "ort": 20,
+    "p50": 16,
+    "p95": 52,
+    "maks": 227,
+    "not": "20 km komşu çiftlerinde kara-deniz kot farkı"
+  },
+  "kiyi_kara_pikseli_kot_m": {
+    "p50": 6,
+    "p90": 37,
+    "p99": 76,
+    "maks": 227
+  },
+  "deniz_katmanlari_kiyidan": {
+    "0-50 km": {
+      "p10_m": -85,
+      "p50_m": -29,
+      "p90_m": -4
+    },
+    "50-150 km": {
+      "p10_m": -1150,
+      "p50_m": -203,
+      "p90_m": -99
+    },
+    "150-300 km": {
+      "p10_m": -3358,
+      "p50_m": -3049,
+      "p90_m": -1368
+    },
+    "300-600 km": {
+      "p10_m": -4089,
+      "p50_m": -3725,
+      "p90_m": -3355
+    },
+    "600-1500 km": {
+      "p10_m": -4303,
+      "p50_m": -3968,
+      "p90_m": -3560
+    },
+    "1500-6000 km": {
+      "p10_m": -4243,
+      "p50_m": -3846,
+      "p90_m": -2886
+    }
+  },
+  "sahanlik": {
+    "genislik_km_p5_p95": [
+      60,
+      140
+    ],
+    "kot_m_p50": -66,
+    "kot_m_en_derin": -231
+  },
+  "okyanus_tabani_m": {
+    "p10": -4314,
+    "p50": -3995,
+    "p90": -3661
+  },
+  "sirt_tepe_derinligi_m": {
+    "p50": -2628,
+    "en_sig": -2034
+  },
+  "hendek_m": {
+    "en_derin": -8334,
+    "p50_ekseni": -7338,
+    "ekseni_p90": -7856
+  },
+  "yuz_dosya_boyutu_MB": 4.72,
+  "noktalar": 1572864
+}

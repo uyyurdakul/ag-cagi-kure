@@ -1,0 +1,12 @@
+{
+  "schema": "weavers-planet-params",
+  "not": "Utku değiştirebilir. sim_iklim_asinma.py ve (sonra) küre görüntüleyici bu dosyadan okur.",
+  "axialTiltDeg": 23.4,
+  "dayHours": 24.0,
+  "yearDays": 365,
+  "equinoxDayOfYear": 79,
+  "solarConstantWm2": 1361.0,
+  "calendar": "Ocak 1. gün = 0; kuzey ilkbahar ekinoksu equinoxDayOfYear. Ay uzunlukları 365 günlük takvim.",
+  "monthDays": [31,28,31,30,31,30,31,31,30,31,30,31],
+  "monthNamesTr": ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"]
+}

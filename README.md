@@ -1,0 +1,16 @@
+# Ağ Çağı · Küre ve Yerleşim Web Atölyesi (`%100` Yerel)
+
+Bu uygulama bütünüyle yerel bilgisayarda çalışır; Firebase veya başka bir bulut barındırma kullanmaz.
+
+## Başlatma
+- Tek tık için [baslat.bat](file:///C:/Users/yurda/Desktop/Antigravity/Weavers/web/baslat.bat) dosyasını aç veya komut satırından çalıştır:
+  ```powershell
+  python scripts/serve.py 8765
+  ```
+- Tarayıcı adresi: `http://127.0.0.1:8765/`
+
+## Araçlar ve Özellikler
+- **Coğrafya katmanı:** Başlangıçta yalnız 7 ülkenin konumu ve "Bilinmeyen Topraklar" yer alır; haritada önceden konmuş kule veya yerleşim bulunmaz.
+- **Kule & Yerleşim:** `Kule` ve `Yerleşim` araçlarıyla karaya tıklayıp nokta eklenir; `Gezin` kipinde pin sürüklenebilir, adı/durumu/kapsama yarıçapı (`km`) ve notu düzenlenir.
+- **Jeodezik Kesit:** `Kesit Ölç` ile küre veya düz haritada iki nokta arası büyük daire mesafesi (`km`) ve yükseklik profili çıkarılır.
+- **Kayıt ve `G1/G2` Geçişi:** Veriler tarayıcı belleğinde (`localStorage`) tutulur ve `JSON İndir` ile `weavers_yerlesim.json` olarak dışa aktarılır. Tüm noktalar gerçek **enlem/boylam (`lat, lon`)** cinsinden saklandığı için `G1/G2` gezegen verisi hazırlandığında yalnız `scripts/build_world_data.py` yenilenir; yerleşimlerin bozulmadan korunur.

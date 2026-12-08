@@ -1,0 +1,29 @@
+{
+  "schema": "weavers-sim-g15",
+  "width": 2048,
+  "height": 1024,
+  "climateWidth": 1024,
+  "climateHeight": 512,
+  "files": {
+    "elev": "elev_sim.i16 (int16 m)",
+    "river": "river_sim.u8",
+    "flow": "flow_sim.f32 (km2, yağış ağırlıklı)",
+    "biome": "biyom.u8",
+    "rainYear": "yagis_yillik.u16 (mm)",
+    "tempMonthly": "iklim_sicaklik_aylik.i16 [12][512][1024] 0,1 °C deniz seviyesi; yüzey = T - 6,5*h/1000",
+    "rainMonthly": "iklim_yagis_aylik.u16 [12][512][1024] 0,1 mm/ay",
+    "snowMonthly": "kar_buz_aylik.u8 [12][512][1024]"
+  },
+  "biomeNames": [
+    "deniz",
+    "buz",
+    "tundra",
+    "tayga",
+    "ılıman orman",
+    "çayır",
+    "savan",
+    "çöl",
+    "tropik orman"
+  ],
+  "planetParams": "gezegen_parametreleri.json"
+}
