@@ -121,18 +121,18 @@ export function buildDetailTexture(gl) {
       const c0 = voronoiPeriodic(u, v, 8, 11);
       const c1 = voronoiPeriodic(u, v, 18, 29);
       const c2 = voronoiPeriodic(u, v, 36, 53);
-      const crack0 = clamp01((c0.edge - 0.012) / 0.11);
-      const crack1 = clamp01((c1.edge - 0.016) / 0.13);
+      const crack0 = clamp01((c0.edge - 0.010) / 0.095);
+      const crack1 = clamp01((c1.edge - 0.014) / 0.115);
       const planeVal = 0.55 * (0.35 + 0.65 * c0.id) + 0.30 * (0.35 + 0.65 * c1.id) + 0.15 * c2.id;
       const b1 = brushLayer(u, v, 10, 26, 2, 1, 101);
-      const strata = 0.5 + 0.5 * Math.sin((v * 20.0 + (b1 - 0.5) * 1.4) * Math.PI * 2.0);
-      const rockRaw = planeVal * (0.30 + 0.70 * crack0) * (0.60 + 0.40 * crack1) + 0.08 * (1.0 - c1.d1);
-      const rock = clamp01(rockRaw * 0.82 + strata * 0.18);
+      const strata = 0.5 + 0.5 * Math.sin((v * 24.0 + (b1 - 0.5) * 1.6) * Math.PI * 2.0);
+      const rockRaw = planeVal * (0.28 + 0.72 * crack0) * (0.58 + 0.42 * crack1) + 0.09 * (1.0 - c1.d1);
+      const rock = clamp01(rockRaw * 0.78 + strata * 0.22);
 
       // G: Painterly directional gouache brushwork (centered ~0.5)
       const b2 = brushLayer(u, v, 16, 42, -1, 2, 211);
       const fine = valueNoisePeriodic(u, v, 64, 313);
-      const brush = clamp01(0.5 + (b1 - 0.5) * 0.84 + (b2 - 0.5) * 0.58 + (fine - 0.5) * 0.32);
+      const brush = clamp01(0.5 + (b1 - 0.5) * 0.92 + (b2 - 0.5) * 0.64 + (fine - 0.5) * 0.34);
 
       // B: Sculpted canopy crowns (clustered domes + deep shadow gaps)
       const t0 = voronoiPeriodic(u, v, 14, 401);
@@ -140,14 +140,14 @@ export function buildDetailTexture(gl) {
       const crown0 = clamp01(1.0 - t0.d1 * 1.48);
       const crown1 = clamp01(1.0 - t1.d1 * 1.45);
       const rimGap = clamp01((t0.edge - 0.01) / 0.12);
-      const foliage = clamp01((0.64 * Math.pow(crown0, 0.72) + 0.36 * Math.pow(crown1, 0.8)) * (0.28 + 0.72 * rimGap) + 0.14 * t0.id);
+      const foliage = clamp01((0.64 * Math.pow(crown0, 0.72) + 0.36 * Math.pow(crown1, 0.8)) * (0.22 + 0.78 * rimGap) + 0.14 * t0.id);
 
       // A: Crisp Mediterranean Voronoi caustics web
       const w0 = voronoiPeriodic(u, v, 11, 617);
       const w1 = voronoiPeriodic(u + 0.23, v + 0.41, 19, 733);
-      const web0 = Math.exp(-w0.edge * 22.0);
-      const web1 = Math.exp(-w1.edge * 24.0);
-      const caustic = clamp01(0.64 * web0 + 0.58 * web1);
+      const web0 = Math.exp(-w0.edge * 26.0);
+      const web1 = Math.exp(-w1.edge * 28.0);
+      const caustic = clamp01(0.72 * web0 + 0.64 * web1);
 
       data[idx]     = clamp255(rock * 255);
       data[idx + 1] = clamp255(brush * 255);
@@ -215,8 +215,8 @@ export function buildTopoAuxTexture(gl, elevArr, metaArr, width, height) {
       const hD = elevArr[rowM1 + x] * 2 + elevArr[rowM1 + xm1] + elevArr[rowM1 + xp1];
       const hU = elevArr[rowP1 + x] * 2 + elevArr[rowP1 + xm1] + elevArr[rowP1 + xp1];
 
-      const gx = (hR - hL) * 0.00055;
-      const gy = (hU - hD) * 0.00055;
+      const gx = (hR - hL) * 0.00074;
+      const gy = (hU - hD) * 0.00074;
 
       // Multi-radius neighborhood elevation average (1, 3, 7 px) -> valley AO vs ridge highlight
       const avg1 = (
@@ -237,7 +237,7 @@ export function buildTopoAuxTexture(gl, elevArr, metaArr, width, height) {
       ) * 0.125;
 
       const diff = (hC - avg1) * 0.45 + (hC - avg3) * 0.35 + (hC - avg7) * 0.20;
-      const ao = clamp01(0.54 + Math.tanh(diff / 280.0) * 0.42);
+      const ao = clamp01(0.52 + Math.tanh(diff / 220.0) * 0.46);
 
       // Smooth littoral coastal band (-450m .. +350m) using 3x3 average elevation + land fraction
       const eAvg = (

@@ -1216,7 +1216,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
   let renderScale = 1;
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * renderScale;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.0) * renderScale;
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1272,14 +1272,14 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     // Hareket sırasında ağır karelerde çözünürlüğü geçici düşür, duruncu tam çözünürlük
     if (lastDrawT) emaDt = emaDt * 0.9 + Math.min(200, now - lastDrawT) * 0.1;
     lastDrawT = now;
-    // Uyarlamalı çözünürlük: kare süresi hedefin (~30 ms) üstündeyse iç çözünürlük 0,5'e kadar düşer; hızlı donanımda 1'de kalır
+    // Uyarlamalı çözünürlük: kare süresi hedefin (~30 ms) üstündeyse iç çözünürlük 0,72'ye kadar düşer; hızlı donanımda 1'de kalır
     if (window.__fullRes) renderScale = 1;
-    else if (now - lastMoveT < 2500 && now - lastScaleT > 350) {
+    else if (now - lastMoveT < 1600 && now - lastScaleT > 350) {
       lastScaleT = now;
-      const want = Math.max(0.5, Math.min(1, renderScale * Math.sqrt(26 / Math.max(8, emaDt))));
+      const want = Math.max(0.72, Math.min(1, renderScale * Math.sqrt(26 / Math.max(8, emaDt))));
       renderScale += Math.max(-0.12, Math.min(0.06, want - renderScale));
       renderScale = Math.round(renderScale * 100) / 100;
-    } else if (now - lastMoveT >= 2500) renderScale = 1; // durunca tam çözünürlük
+    } else if (now - lastMoveT >= 1600) renderScale = 1; // durunca tam çözünürlük
     resize();
     viewState.projMix += (viewState.projTarget - viewState.projMix) * 0.14;
     if (Math.abs(viewState.projTarget - viewState.projMix) < 0.001) viewState.projMix = viewState.projTarget;
