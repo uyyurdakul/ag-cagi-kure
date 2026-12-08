@@ -117,20 +117,22 @@ export function buildDetailTexture(gl) {
       const u = x / S;
       const idx = (y * S + x) * 4;
 
-      // R: Faceted stone (Voronoi plane tilt + sharp F2-F1 crevice cracks)
+      // R: Faceted stone (Voronoi plane tilt + sharp F2-F1 crevice cracks + sedimentary strata)
       const c0 = voronoiPeriodic(u, v, 8, 11);
       const c1 = voronoiPeriodic(u, v, 18, 29);
       const c2 = voronoiPeriodic(u, v, 36, 53);
-      const crack0 = clamp01((c0.edge - 0.015) / 0.14);
-      const crack1 = clamp01((c1.edge - 0.02) / 0.16);
+      const crack0 = clamp01((c0.edge - 0.012) / 0.11);
+      const crack1 = clamp01((c1.edge - 0.016) / 0.13);
       const planeVal = 0.55 * (0.35 + 0.65 * c0.id) + 0.30 * (0.35 + 0.65 * c1.id) + 0.15 * c2.id;
-      const rock = clamp01(planeVal * (0.32 + 0.68 * crack0) * (0.62 + 0.38 * crack1) + 0.08 * (1.0 - c1.d1));
+      const b1 = brushLayer(u, v, 10, 26, 2, 1, 101);
+      const strata = 0.5 + 0.5 * Math.sin((v * 20.0 + (b1 - 0.5) * 1.4) * Math.PI * 2.0);
+      const rockRaw = planeVal * (0.30 + 0.70 * crack0) * (0.60 + 0.40 * crack1) + 0.08 * (1.0 - c1.d1);
+      const rock = clamp01(rockRaw * 0.82 + strata * 0.18);
 
       // G: Painterly directional gouache brushwork (centered ~0.5)
-      const b1 = brushLayer(u, v, 10, 26, 2, 1, 101);
       const b2 = brushLayer(u, v, 16, 42, -1, 2, 211);
       const fine = valueNoisePeriodic(u, v, 64, 313);
-      const brush = clamp01(0.5 + (b1 - 0.5) * 0.72 + (b2 - 0.5) * 0.52 + (fine - 0.5) * 0.28);
+      const brush = clamp01(0.5 + (b1 - 0.5) * 0.84 + (b2 - 0.5) * 0.58 + (fine - 0.5) * 0.32);
 
       // B: Sculpted canopy crowns (clustered domes + deep shadow gaps)
       const t0 = voronoiPeriodic(u, v, 14, 401);
@@ -143,9 +145,9 @@ export function buildDetailTexture(gl) {
       // A: Crisp Mediterranean Voronoi caustics web
       const w0 = voronoiPeriodic(u, v, 11, 617);
       const w1 = voronoiPeriodic(u + 0.23, v + 0.41, 19, 733);
-      const web0 = Math.exp(-w0.edge * 17.5);
-      const web1 = Math.exp(-w1.edge * 19.0);
-      const caustic = clamp01(0.62 * web0 + 0.56 * web1);
+      const web0 = Math.exp(-w0.edge * 22.0);
+      const web1 = Math.exp(-w1.edge * 24.0);
+      const caustic = clamp01(0.64 * web0 + 0.58 * web1);
 
       data[idx]     = clamp255(rock * 255);
       data[idx + 1] = clamp255(brush * 255);
