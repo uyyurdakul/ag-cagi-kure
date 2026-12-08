@@ -3,11 +3,11 @@
 Bu uygulama bütünüyle yerel bilgisayarda çalışır; Firebase veya başka bir bulut barındırma kullanmaz.
 
 ## Başlatma
-- Tek tık için [baslat.bat](file:///C:/Users/yurda/Desktop/Antigravity/Weavers/web/baslat.bat) dosyasını aç veya komut satırından çalıştır:
+- Tek tık için `baslat.bat` dosyasını aç veya komut satırından çalıştır:
   ```powershell
-  python scripts/serve.py 8765
+  python scripts/serve.py 8766
   ```
-- Tarayıcı adresi: `http://127.0.0.1:8765/`
+- Tarayıcı adresi: `http://127.0.0.1:8766/`
 
 ## Araçlar ve Özellikler
 - **Coğrafya katmanı:** Başlangıçta yalnız 7 ülkenin konumu ve "Bilinmeyen Topraklar" yer alır; haritada önceden konmuş kule veya yerleşim bulunmaz.
