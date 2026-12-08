@@ -1,14 +1,14 @@
 {
   "schema": "weavers-world-tectonic-v1",
   "radiusKm": 6371.0,
-  "width": 2048,
-  "height": 1024,
-  "elevMinM": -9311,
-  "elevMaxM": 5183,
+  "width": 4320,
+  "height": 2160,
+  "elevMinM": -9582,
+  "elevMaxM": 5287,
   "hasRivers": true,
   "initialView": {
-    "lat": 0.7,
-    "lon": -161.02
+    "lat": 0.33,
+    "lon": -165.67
   },
   "countries": [],
   "params": {
@@ -214,73 +214,73 @@
   },
   "vents": [
     {
-      "lat": 59.15,
-      "lon": 14.68
+      "lat": 59.21,
+      "lon": 13.29
     },
     {
-      "lat": 80.95,
-      "lon": 143.35
+      "lat": 59.62,
+      "lon": 33.54
     },
     {
-      "lat": 29.27,
-      "lon": 100.11
+      "lat": -20.96,
+      "lon": 153.04
     },
     {
-      "lat": 53.0,
-      "lon": 100.99
+      "lat": 83.46,
+      "lon": 146.12
     },
     {
-      "lat": 60.21,
-      "lon": 143.35
+      "lat": 60.79,
+      "lon": 145.29
     },
     {
-      "lat": 3.96,
-      "lon": 143.0
+      "lat": 47.04,
+      "lon": 99.29
     },
     {
-      "lat": 8.35,
-      "lon": 84.46
+      "lat": 22.29,
+      "lon": 100.54
     },
     {
-      "lat": 56.69,
-      "lon": 42.63
+      "lat": 9.38,
+      "lon": 86.38
     },
     {
-      "lat": 45.26,
-      "lon": -19.6
+      "lat": 4.12,
+      "lon": 59.96
     },
     {
-      "lat": 21.36,
-      "lon": 100.46
+      "lat": -12.21,
+      "lon": -162.79
     },
     {
-      "lat": 11.34,
-      "lon": 101.16
+      "lat": 33.88,
+      "lon": -144.79
     },
     {
-      "lat": 59.85,
-      "lon": 33.66
+      "lat": -30.12,
+      "lon": 153.04
     }
   ],
   "metrics": {
     "t0LargestComponent": 1.0,
-    "landPct": 24.47,
-    "landMedianM": 550.7,
+    "landPct": 24.48,
+    "landMedianM": 550.4,
     "highMtnPct": 4.78,
-    "polarIcePct": 71.2,
+    "polarIcePct": 70.9,
     "desertLandPct": 27.56,
     "forestLandPct": 28.65,
     "lakeLandPct": 0.23,
-    "riverHeadMeanM": 843.7,
-    "riverMidMeanM": 649.3,
-    "riverMouthMeanM": 365.1,
-    "riverHeadP80M": 1137.5,
-    "riverMouthP20M": 116.9,
-    "landPrecipMeanMm": 425.7,
-    "tropPrecipMeanMm": 2668.9,
-    "subtropPrecipMeanMm": 1795.8,
-    "minElevM": -9311,
-    "maxElevM": 5183,
-    "buildSec": 17.88
+    "riverHeadMeanM": 848.7,
+    "riverMidMeanM": 647.5,
+    "riverMouthMeanM": 372.4,
+    "riverHeadP80M": 1150.9,
+    "riverMouthP20M": 126.8,
+    "landPrecipMeanMm": 426.1,
+    "tropPrecipMeanMm": 2669.3,
+    "subtropPrecipMeanMm": 1791.6,
+    "minElevM": -9582,
+    "maxElevM": 5287,
+    "buildSec": 50.03
   }
 }

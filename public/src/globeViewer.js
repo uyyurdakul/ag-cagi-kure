@@ -13,10 +13,12 @@ import {
 import { createWeatherSim, MAX_EVENTS } from './weatherSim.js';
 import { buildDetailTexture, buildTopoAuxTexture, buildWeatherSpriteTexture, enableAnisotropy } from './detailTextures.js';
 import { TOWER_STATUS, SETTLEMENT_KIND } from './store.js';
+import { FLAT_W, FLAT_H, FLAT_YMAX, flatYOf, latOfFlatY } from './flatProj.js';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 const EARTH_R_KM = 6371.0;
+const FLAT_SUN = [-0.45, 0.55, 0.70]; // düz harita sabit ışık: (doğu, kuzey, yukarı)
 
 function hexToRgb01(hex) {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -194,7 +196,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     tilt: 0,
     flatX: 0.0,
     flatY: 0.0,
-    flatHalfH: 1.76,
+    flatHalfH: FLAT_YMAX * 1.06,
     flyAnim: null,
     sectionA: null,
     sectionB: null
@@ -414,7 +416,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, idxCount: indices.length };
+    return { vao, idxCount: indices.length, free: () => { gl.deleteVertexArray(vao); gl.deleteBuffer(vbo); gl.deleteBuffer(ibo); } };
   }
 
   function initSolidAndOverlay() {
@@ -485,7 +487,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     const upAx = Math.abs(spN[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
     const spE = norm3(cross(upAx, spN));
     const spNo = norm3(cross(spN, spE));
-    const flCenter = [lon * DEG2RAD, lat * DEG2RAD, (baseR - 1.0) * Math.PI];
+    const flCenter = [lon * DEG2RAD, flatYOf(lat * DEG2RAD), (baseR - 1.0) * Math.PI];
 
     function ptPair(ang, rad, h) {
       const ca = Math.cos(ang) * rad, sa = Math.sin(ang) * rad;
@@ -548,7 +550,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     const r = 1.0 + alt;
     return {
       sp: [(px / len) * r, (py / len) * r, (pz / len) * r],
-      fl: [lonOriginRad + offE, latOriginRad + offN, alt * Math.PI]
+      fl: [lonOriginRad + offE, flatYOf(latOriginRad) + offN, alt * Math.PI]
     };
   }
 
@@ -825,8 +827,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     const r2 = dispRadiusAt(lat2, lon2) + elevOff2;
     const sp1 = latLonToSphere(lat1, lon1, r1);
     const sp2 = latLonToSphere(lat2, lon2, r2);
-    const fl1 = [lon1 * DEG2RAD, lat1 * DEG2RAD, (r1 - 1.0) * Math.PI];
-    const fl2 = [lon2 * DEG2RAD, lat2 * DEG2RAD, (r2 - 1.0) * Math.PI];
+    const fl1 = [lon1 * DEG2RAD, flatYOf(lat1 * DEG2RAD), (r1 - 1.0) * Math.PI];
+    const fl2 = [lon2 * DEG2RAD, flatYOf(lat2 * DEG2RAD), (r2 - 1.0) * Math.PI];
     out.push(
       sp1[0], sp1[1], sp1[2], fl1[0], fl1[1], fl1[2], rgba[0], rgba[1], rgba[2], rgba[3],
       sp2[0], sp2[1], sp2[2], fl2[0], fl2[1], fl2[2], rgba[0], rgba[1], rgba[2], rgba[3]
@@ -935,8 +937,14 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
   }
 
+  let exporting = null; // {w,h}: dışa aktarım sırasında ekran boyutundan bağımsız tuval ölçüsü
+  // Tüm gezegen (4096:2160 oranı) ekrana sığar: yükseklik veya genişlik hangisi sınırlıyorsa
+  const flatFitH = () => Math.max(FLAT_YMAX, Math.PI / ((canvas.clientWidth || 16) / (canvas.clientHeight || 9)));
+  const vpW = () => exporting ? exporting.w : (canvas.clientWidth || 1);
+  const vpH = () => exporting ? exporting.h : (canvas.clientHeight || 1);
+
   function computeMatrices() {
-    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    const w = vpW(), h = vpH();
     const aspect = w / h;
 
     const tgtLatDeg = viewState.targetLat * RAD2DEG;
@@ -1039,13 +1047,15 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       let t = -pNear[2] / dz;
       for (let it = 0; it < 3; it++) {
         const x = pNear[0] + t * dx, y = pNear[1] + t * dy;
-        const lonDeg = x * RAD2DEG, latDeg = y * RAD2DEG;
-        if (lonDeg < -180 || lonDeg > 180 || latDeg < -90 || latDeg > 90) return null;
+        if (Math.abs(y) > FLAT_YMAX) return null;
+        const lonDeg = x * RAD2DEG, latDeg = latOfFlatY(y) * RAD2DEG;
+        if (lonDeg < -180 || lonDeg > 180) return null;
         t = (flatZAt(latDeg, lonDeg) - pNear[2]) / dz;
       }
       const x = pNear[0] + t * dx, y = pNear[1] + t * dy;
-      const lonDeg = x * RAD2DEG, latDeg = y * RAD2DEG;
-      if (lonDeg < -180 || lonDeg > 180 || latDeg < -90 || latDeg > 90) return null;
+      if (Math.abs(y) > FLAT_YMAX) return null;
+      const lonDeg = x * RAD2DEG, latDeg = latOfFlatY(y) * RAD2DEG;
+      if (lonDeg < -180 || lonDeg > 180) return null;
       return { lat: latDeg, lon: lonDeg };
     }
 
@@ -1069,7 +1079,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   function worldToScreen(latDeg, lonDeg, elevOffset = 0.002) {
     const r = dispRadiusAt(latDeg, lonDeg) + elevOffset;
     const sp = latLonToSphere(latDeg, lonDeg, r);
-    const fl = [lonDeg * DEG2RAD, latDeg * DEG2RAD, (r - 1.0) * Math.PI];
+    const fl = [lonDeg * DEG2RAD, flatYOf(latDeg * DEG2RAD), (r - 1.0) * Math.PI];
     const m = viewState.projMix;
     const px = sp[0]*(1-m) + fl[0]*m, py = sp[1]*(1-m) + fl[1]*m, pz = sp[2]*(1-m) + fl[2]*m;
     if (m < 0.5) {
@@ -1216,6 +1226,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
   let renderScale = 1;
   function resize() {
+    if (exporting) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.0) * renderScale;
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -1232,15 +1243,15 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     const closeBoost = closeSphere * (1 - viewState.projMix) + closeFlat * viewState.projMix;
 
     const isFlat = viewState.projMix >= 0.5;
-    const centerLatDeg = isFlat ? (viewState.flatY * RAD2DEG) : (viewState.targetLat * RAD2DEG);
+    const centerLatDeg = isFlat ? (latOfFlatY(viewState.flatY) * RAD2DEG) : (viewState.targetLat * RAD2DEG);
     const centerLonDeg = isFlat ? (viewState.flatX * RAD2DEG) : (viewState.targetLon * RAD2DEG);
     const spanLatDeg = isFlat
-      ? Math.max(1.5, Math.min(85, viewState.flatHalfH * RAD2DEG * 2.2))
+      ? Math.max(1.5, Math.min(85, viewState.flatHalfH / FLAT_YMAX * 90 * 2.2))
       : Math.max(1.35, Math.min(68, viewState.range * 98));
 
     const vSpan = Math.max(0.008, Math.min(0.48, spanLatDeg / 180));
     const cosL = Math.max(0.28, Math.cos(centerLatDeg * DEG2RAD));
-    const aspect = (canvas.clientWidth || 16) / (canvas.clientHeight || 9);
+    const aspect = (vpW() || 16) / (vpH() || 9);
     const uSpan = Math.max(0.010, Math.min(0.85, (vSpan * 0.5 * aspect * 1.15) / (isFlat ? 1.0 : cosL)));
     const vCenter = Math.max(0.01, Math.min(0.99, 0.5 - centerLatDeg / 180));
     const vMin = Math.max(0.004, Math.min(0.996 - vSpan, vCenter - vSpan * 0.5));
@@ -1259,6 +1270,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     return { lod, closeBoost, tier, label, usePatch, patchRect: [uMin, vMin, uSpan, vSpan] };
   }
 
+  let lastTotH = null, flatSkew = 0, flatFitted = false;
   let lastSig = '', lastMoveT = 0, lastDrawT = 0, emaDt = 16, lastScaleT = 0;
   function render(now) {
     // Hareketsiz/boşta: 2,5 sn sonra ~15 kare/sn'ye kıs (hava/dalga animasyonu sürer)
@@ -1281,7 +1293,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       renderScale = Math.round(renderScale * 100) / 100;
     } else if (now - lastMoveT >= 1600) renderScale = 1; // durunca tam çözünürlük
     resize();
-    viewState.projMix += (viewState.projTarget - viewState.projMix) * 0.14;
+    drawFrame(now);
+    requestAnimationFrame(render);
+  }
+
+  function drawFrame(now) {
+    if (!exporting) viewState.projMix += (viewState.projTarget - viewState.projMix) * 0.14;
     if (Math.abs(viewState.projTarget - viewState.projMix) < 0.001) viewState.projMix = viewState.projTarget;
 
     const dtFrame = lastFrameMs ? Math.min(0.05, (now - lastFrameMs) * 0.001) : 0.016;
@@ -1339,14 +1356,31 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       weatherSim.packUniforms(eventPosRadBuf, eventDataBuf);
 
       let sunDir;
+      // Düz haritadayken gün döngüsü donar: geçen sim saati flatSkew'e yazılır, küreye dönünce kaldığı yerden sürer
+      const totH = simState.dayOfYear * 24 + (simState.hourOfDay || 12);
+      if (lastTotH !== null) {
+        let d = totH - lastTotH;
+        if (d < -4000) d += 365 * 24;
+        if (viewState.projTarget === 1) flatSkew += d;
+      }
+      lastTotH = totH;
+      const effH = totH - flatSkew;
+      const effDay = (((effH / 24) % 365) + 365) % 365, effHour = ((effH % 24) + 24) % 24;
       if (dataKind === 'tectonic' && simState.mode !== 'paused') {
         const tiltR = (simState.params?.axialTiltDeg ?? 23.4) * DEG2RAD;
-        const decl = Math.sin(((simState.dayOfYear - 80) / 365) * Math.PI * 2) * tiltR;
-        const sunLon = viewState.sunAzDeg * DEG2RAD + (((simState.hourOfDay || 12) - 12) / 24) * Math.PI * 2;
+        const decl = Math.sin(((effDay - 80) / 365) * Math.PI * 2) * tiltR;
+        const sunLon = viewState.sunAzDeg * DEG2RAD + ((effHour - 12) / 24) * Math.PI * 2;
         sunDir = [Math.cos(decl) * Math.sin(sunLon), Math.sin(decl), Math.cos(decl) * Math.cos(sunLon)];
       } else {
         const az = viewState.sunAzDeg * DEG2RAD, el = viewState.sunElDeg * DEG2RAD;
         sunDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+      }
+      // Düz harita: gece-gündüz yok, sabit yönlü (KB, yüksek) hillshade; küreyle yumuşak geçiş
+      if (viewState.projMix > 0.001) {
+        const m = viewState.projMix;
+        const mx = sunDir[0] * (1 - m) + FLAT_SUN[0] * m, my = sunDir[1] * (1 - m) + FLAT_SUN[1] * m, mz = sunDir[2] * (1 - m) + FLAT_SUN[2] * m;
+        const ml = Math.hypot(mx, my, mz) || 1;
+        sunDir = [mx / ml, my / ml, mz / ml];
       }
 
       // 0. Derin uzay yıldız alanı (koyu kip + 3B küre)
@@ -1366,7 +1400,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       // 1. Katı Arazi + Deniz Tabanı (dinamik çözünürlük)
       gl.depthMask(true);
       gl.useProgram(terrainProg);
-      const baseMesh = lodInfo.tier === 0 ? terrainLo : terrainMid;
+      const baseMesh = exporting?.terrain || (lodInfo.tier === 0 ? terrainLo : terrainMid);
       gl.bindVertexArray(baseMesh.vao);
       gl.uniformMatrix4fv(gl.getUniformLocation(terrainProg, 'uMVP'), false, mvp);
       gl.uniform4f(gl.getUniformLocation(terrainProg, 'uUvRect'), 0.0, 0.0, 1.0, 1.0);
@@ -1466,7 +1500,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
       // 2. Ayrı Fiziksel 3B Deniz Suyu Kabuğu (dinamik LOD)
       if (viewState.showWater) {
-        const waterMesh = lodInfo.tier === 0 ? waterLo : (lodInfo.tier === 1 ? waterMid : waterHi);
+        const waterMesh = exporting?.water || (lodInfo.tier === 0 ? waterLo : (lodInfo.tier === 1 ? waterMid : waterHi));
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
@@ -1595,10 +1629,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         gl.disable(gl.BLEND);
       }
 
-      syncPinsDOM();
+      if (!exporting) syncPinsDOM();
     }
-
-    requestAnimationFrame(render);
   }
 
   let dragging = false, dragMode = null, dragMoveId = null, dragMoved = false;
@@ -1661,7 +1693,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       } else {
         const worldPerPx = (2 * viewState.flatHalfH) / Math.max(canvas.clientHeight, 1);
         viewState.flatX = Math.max(-Math.PI, Math.min(Math.PI, viewState.flatX - dx * worldPerPx));
-        viewState.flatY = Math.max(-Math.PI * 0.5, Math.min(Math.PI * 0.5, viewState.flatY + dy * worldPerPx));
+        viewState.flatY = Math.max(-FLAT_YMAX, Math.min(FLAT_YMAX, viewState.flatY + dy * worldPerPx));
       }
     } else {
       const hit = screenToLatLon(e.clientX, e.clientY);
@@ -1740,9 +1772,9 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       const ny = 1 - ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2;
       const wx = viewState.flatX + nx * viewState.flatHalfH * aspect;
       const wy = viewState.flatY + ny * viewState.flatHalfH;
-      viewState.flatHalfH = Math.max(0.025, Math.min(1.85, viewState.flatHalfH * factor));
+      viewState.flatHalfH = Math.max(0.025, Math.min(flatFitH() * 1.04, viewState.flatHalfH * factor));
       viewState.flatX = Math.max(-Math.PI, Math.min(Math.PI, wx - nx * viewState.flatHalfH * aspect));
-      viewState.flatY = Math.max(-Math.PI * 0.5, Math.min(Math.PI * 0.5, wy - ny * viewState.flatHalfH));
+      viewState.flatY = Math.max(-FLAT_YMAX, Math.min(FLAT_YMAX, wy - ny * viewState.flatHalfH));
     }
   }, { passive: false });
 
@@ -1793,7 +1825,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       lon0: viewState.targetLon, dLon, lat0: viewState.targetLat, lat1,
       r0: viewState.range, r1: Math.max(0.010, dist - 1.0),
       h0: viewState.heading, dH, tStart: viewState.tilt, tEnd,
-      fx0: viewState.flatX, fx1: lon1, fy0: viewState.flatY, fy1: lat1,
+      fx0: viewState.flatX, fx1: lon1, fy0: viewState.flatY, fy1: flatYOf(lat1),
       fh0: viewState.flatHalfH, fh1: flatH !== null ? flatH : Math.min(0.65, Math.max(0.28, (dist - 1.0) * 0.45))
     };
   }
@@ -1803,6 +1835,46 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     if (c) flyTo(c.centerLat, c.centerLon, c.zoomDist || 2.15);
   }
 
+
+
+  // PNG'ye pHYs bloğu ekle (300 dpi = 11811 piksel/m); IHDR'den hemen sonra
+  function pngWithDpi(buf, ppm = 11811) {
+    const src = new Uint8Array(buf);
+    const crcT = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+    const crc = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcT[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+    dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);
+    dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+    dv.setUint32(17, crc(chunk.subarray(4, 17)));
+    const at = 8 + 25; // imza + IHDR(4+4+13+4)
+    const out = new Uint8Array(src.length + 21);
+    out.set(src.subarray(0, at)); out.set(chunk, at); out.set(src.subarray(at), at + 21);
+    return out;
+  }
+
+  // Düz harita PNG: 4096x2160, 300 dpi, ekran boyutundan bağımsız, sabit ışık (gece-gündüz yok), metin etiketi yok
+  async function exportFlatPng() {
+    if (exporting || !WORLD || !elevTex) return null;
+    const keep = { ...viewState };
+    const cw0 = canvas.width, ch0 = canvas.height;
+    // Ekran ağlarından ~3 kat sık ağ: kıyı/basamak 16 px bloklarına dönmesin
+    exporting = { w: FLAT_W, h: FLAT_H, terrain: buildUvGridMesh(terrainProg, 1365, 720), water: buildUvGridMesh(waterProg, 1365, 720) };
+    try {
+      canvas.width = FLAT_W; canvas.height = FLAT_H;
+      if (gl.drawingBufferWidth < FLAT_W || gl.drawingBufferHeight < FLAT_H) throw new Error('Bu GPU 4096x2160 çizim tamponu vermiyor');
+      Object.assign(viewState, { projMix: 1, projTarget: 1, flatX: 0, flatY: 0, flatHalfH: FLAT_YMAX, flyAnim: null });
+      drawFrame(performance.now());
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      return new Blob([pngWithDpi(await blob.arrayBuffer())], { type: 'image/png' });
+    } finally {
+      Object.assign(viewState, keep);
+      exporting?.terrain.free(); exporting?.water.free();
+      exporting = null;
+      canvas.width = cw0; canvas.height = ch0;
+      overlayDirty = true;
+    }
+  }
 
   async function fetchBinGz(path) {
     const r = await fetch(path);
@@ -2190,12 +2262,17 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     init,
     viewState,
     markOverlayDirty: () => { overlayDirty = true; },
-    setProjection: (proj) => { viewState.projTarget = proj === 'flat' ? 1 : 0; },
+    flatFitH,
+    setProjection: (proj) => {
+      viewState.projTarget = proj === 'flat' ? 1 : 0;
+      if (proj === 'flat' && !flatFitted) { flatFitted = true; viewState.flatHalfH = flatFitH(); viewState.flatX = 0; viewState.flatY = 0; }
+    },
     setMode: (m) => { viewState.mode = m; overlayDirty = true; },
     setRelief: (r) => { viewState.relief = r; overlayDirty = true; },
     setTool: (t) => { viewState.tool = t; canvas.classList.toggle('tool-place', t !== 'orbit'); },
     clearSection: () => { viewState.sectionA = null; viewState.sectionB = null; overlayDirty = true; },
     flyTo,
-    flyToCountry
+    flyToCountry,
+    exportFlatPng
   };
 }

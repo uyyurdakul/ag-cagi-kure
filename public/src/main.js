@@ -459,6 +459,20 @@ async function boot() {
   }
 
   // UI bağlamaları
+  $('btn-export-flat')?.addEventListener('click', async () => {
+    const btn = $('btn-export-flat');
+    btn.disabled = true;
+    try {
+      const blob = await viewer.exportFlatPng();
+      if (!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ag-cagi-duz-harita-4096x2160.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (err) { console.warn('Dışa aktarma başarısız:', err); }
+    finally { btn.disabled = false; closePopovers(); }
+  });
   document.querySelectorAll('.proj-btn').forEach((b) => {
     b.addEventListener('click', () => {
       document.querySelectorAll('.proj-btn').forEach((x) => x.classList.remove('active'));
@@ -466,6 +480,7 @@ async function boot() {
       const lbl = $('lbl-active-view');
       if (lbl) lbl.textContent = b.dataset.proj === 'flat' ? 'DÜZ HARİTA' : '3B KÜRE';
       viewer.setProjection(b.dataset.proj);
+      $('btn-export-flat')?.classList.toggle('hidden', b.dataset.proj !== 'flat');
       closePopovers();
     });
   });
@@ -630,8 +645,8 @@ async function boot() {
       viewer.flyTo(vs.targetLat * (180 / Math.PI), vs.targetLon * (180 / Math.PI), 1.0 + vs.range, null, 0, 0);
       return;
     }
-    if (vs.projTarget === 1) viewer.flyTo(0, 0, 3.22, 1.76, 0, 0);
-    else viewer.flyTo(16, 4, 3.22, 1.76, 0, 0);
+    if (vs.projTarget === 1) viewer.flyTo(0, 0, 3.22, viewer.flatFitH(), 0, 0);
+    else viewer.flyTo(16, 4, 3.22, 1.7, 0, 0);
   });
 
   $('btn-undo').addEventListener('click', () => {

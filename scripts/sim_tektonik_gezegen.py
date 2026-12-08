@@ -126,6 +126,16 @@ def smoothstep(e0: float, e1: float, x):
     return t * t * (3.0 - 2.0 * t)
 
 
+def area_down(arr: np.ndarray, out_h: int, out_w: int):
+    """Alan ortalamalı alt-örnekleme; oran tam sayı değilse (4320->1024) önce kutu ortalaması, sonra bilinear."""
+    sh, sw = arr.shape
+    k = max(1, min(sh // out_h, sw // out_w))
+    while k > 1 and (sh % k or sw % k):
+        k -= 1
+    a = arr.reshape(sh // k, k, sw // k, k).mean(axis=(1, 3)) if k > 1 else arr
+    return bilinear_upsample(a.astype(np.float32), out_h, out_w)
+
+
 def bilinear_upsample(arr: np.ndarray, out_h: int, out_w: int, wrap_x: bool = True):
     in_h, in_w = arr.shape
     if in_h == out_h and in_w == out_w:
@@ -732,7 +742,7 @@ def evaluate_tectonics(setup: dict, t_myr: float, out_w: int, out_h: int, sea_le
 
 
 def synthesize_highres_terrain(tect: dict, elev_fs_512: np.ndarray, out_w: int, out_h: int, seed: int):
-    """512x256 FastScape yontulmuş kabuğu yüksek çözünürlüğe (2048x1024) çıkartır ve sırt/volkan detayı ekler."""
+    """512x256 FastScape yontulmuş kabuğu yüksek çözünürlüğe (width x height) çıkartır ve sırt/volkan detayı ekler."""
     px, py, pz, _, _ = sphere_grid(out_w, out_h)
     z_hi = bilinear_upsample(elev_fs_512, out_h, out_w)
     c_hi = bilinear_upsample(tect["c_coast_m"], out_h, out_w)
@@ -776,9 +786,7 @@ def synthesize_highres_terrain(tect: dict, elev_fs_512: np.ndarray, out_w: int, 
 def solve_climate(elev_hi: np.ndarray, tilt_deg: float):
     cw, ch = 256, 128
     # Alan ortalamalı alt-örnekleme
-    sh, sw = elev_hi.shape
-    ky, kx = max(1, sh // ch), max(1, sw // cw)
-    elev_c = elev_hi.reshape(ch, ky, cw, kx).mean(axis=(1, 3)).astype(np.float32)
+    elev_c = area_down(elev_hi, ch, cw)
 
     lat = 0.5 * math.pi - (np.arange(ch, dtype=np.float32) + 0.5) / ch * math.pi
     lat2 = lat[:, None]
@@ -1029,8 +1037,7 @@ def solve_hydrology(
 ):
     hw, hh = 1024, 512
     sh, sw = elev_hi.shape
-    ky, kx = max(1, sh // hh), max(1, sw // hw)
-    z = elev_hi.reshape(hh, ky, hw, kx).mean(axis=(1, 3)).astype(np.float64)
+    z = area_down(elev_hi, hh, hw).astype(np.float64)
 
     p_h = bilinear_upsample(p_ann_c, hh, hw)
     pet_h = bilinear_upsample(pet_c, hh, hw)

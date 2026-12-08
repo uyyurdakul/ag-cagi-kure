@@ -1,3 +1,4 @@
+import { FLAT_GLSL } from './flatProj.js';
 export const STAR_VS = `#version 300 es
 precision highp float;
 
@@ -93,6 +94,7 @@ out vec3 vWorldPos;
 out float vElevM;
 
 const float PI = 3.14159265359;
+${FLAT_GLSL}
 
 // pürüzsüz sırt: abs() yerine yuvarlatılmış |t|; gradyanda kırılma çizgisi yok
 float sRdg(float n) { float t = n * 2.0 - 1.0; return 1.0 - (sqrt(t * t + 0.05) - 0.2236) / 0.8011; }
@@ -180,7 +182,7 @@ void main() {
   float dispUnit = (dispMv / 1000.0) * uRelief / 6371.0;
 
   vec3 posSphere = spDir * (1.0 + dispUnit);
-  vec3 posFlat = vec3(lon, lat, dispUnit * 3.14159265);
+  vec3 posFlat = vec3(lon, flatYOf(lat), dispUnit * 3.14159265);
   vec3 pos = mix(posSphere, posFlat, uProjMix);
   vWorldPos = pos;
   gl_Position = uMVP * vec4(pos, 1.0);
@@ -1191,6 +1193,7 @@ out vec3 vSphereDir;
 out vec3 vWorldPos;
 
 const float PI = 3.14159265359;
+${FLAT_GLSL}
 
 void main() {
   vUV = aUV;
@@ -1199,7 +1202,7 @@ void main() {
   float cl = cos(lat);
   vec3 spDir = vec3(cl * sin(lon), sin(lat), cl * cos(lon));
   vSphereDir = spDir;
-  vec3 pos = mix(spDir, vec3(lon, lat, 0.0), uProjMix);
+  vec3 pos = mix(spDir, vec3(lon, flatYOf(lat), 0.0), uProjMix);
   vWorldPos = pos;
   gl_Position = uMVP * vec4(pos, 1.0);
 }
@@ -1607,6 +1610,7 @@ out vec3 vSphereDir;
 out vec3 vWorldPos;
 
 const float PI = 3.14159265359;
+${FLAT_GLSL}
 
 void main() {
   vUV = aUV;
@@ -1617,7 +1621,7 @@ void main() {
   vSphereDir = spDir;
   float rCloud = 1.0 + max(0.014, (3.2 * uRelief) / 6371.0);
   vec3 posSphere = spDir * rCloud;
-  vec3 posFlat = vec3(lon, lat, 0.02);
+  vec3 posFlat = vec3(lon, flatYOf(lat), 0.02);
   vec3 pos = mix(posSphere, posFlat, uProjMix);
   vWorldPos = pos;
   gl_Position = uMVP * vec4(pos, 1.0);
