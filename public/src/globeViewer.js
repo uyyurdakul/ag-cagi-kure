@@ -150,7 +150,7 @@ function norm3(v) {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
-export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSection, onSelectItem, onToast, onLodChange = () => {}, onCompass = () => {} }) {
+export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSection, onSelectItem, onToast, onLodChange = () => {}, onCompass = () => {}, onSimUpdate = () => {} }) {
   const gl = canvas.getContext('webgl2', { antialias: (window.devicePixelRatio || 1) < 1.5, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL2 desteklenmiyor');
 
@@ -201,9 +201,11 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   };
 
   let WORLD = null;
+  let gridW = 2048, gridH = 1024;
   let elevArr = null;
   let metaArr = null;
   let riverArr = null;
+  let diagArr = null;
   let regionByCode = [];
   // Örneklemeli orman: yalnız yakın yamada, dünyaya sabitlenmiş hücre ızgarasından (meta.g yoğunluğu)
   const TREE_N = 120, TREE_MAX = 22000;
@@ -215,7 +217,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
   function updateTrees(rect) {
-    const W = WORLD.width, H = WORLD.height;
+    const W = gridW, H = gridH;
     const latSpanDeg = rect[3] * 180;
     const d = Math.pow(2, Math.round(Math.log2(Math.max(1e-4, latSpanDeg / TREE_N)))); // hücre (derece)
     const cLat = (0.5 - (rect[1] + rect[3] * 0.5)) * Math.PI;
@@ -223,11 +225,11 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     const dv = d / 180, du = d / 360 / cosL;
     const i0 = Math.floor(rect[0] / du), i1 = Math.ceil((rect[0] + rect[2]) / du);
     const j0 = Math.floor(rect[1] / dv), j1 = Math.ceil((rect[1] + rect[3]) / dv);
-    const key = i0 + '|' + i1 + '|' + j0 + '|' + j1 + '|' + d + '|' + dataKind;
+    const key = i0 + '|' + i1 + '|' + j0 + '|' + j1 + '|' + d + '|' + dataKind + '|' + W + 'x' + H + '|' + Math.round(simState.myr * 5);
     if (key === treeKey) return;
     treeKey = key;
     let n = 0;
-    const metaSimOff = dataKind === 'g15';
+    const metaSimOff = dataKind === 'g15' || dataKind === 'tectonic';
     for (let j = j0; j <= j1 && n < TREE_MAX; j++) {
       for (let i = i0; i <= i1 && n < TREE_MAX; i++) {
         const r1 = hash2i(i, j, 1), r2 = hash2i(i, j, 2), r3 = hash2i(i, j, 3), r4 = hash2i(i, j, 4);
@@ -270,8 +272,22 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   const eventPosRadBuf = new Float32Array(MAX_EVENTS * 4);
   const eventDataBuf = new Float32Array(MAX_EVENTS * 4);
   let elevTex, metaTex, riverTex, detailTex, topoAuxTex, fxAtlasTex;
-  let dataKind = 'g0';
-  let g0Data = null, g15Data = null;
+  let atmoTex, windTex, diagTex;
+  let dataKind = 'tectonic';
+  let tectonicData = null, g0Data = null, g15Data = null;
+  let simWorker = null;
+  let simState = {
+    mode: 'weather',
+    mult: 1,
+    myr: 150.0,
+    dayOfYear: 18,
+    hourOfDay: 12,
+    metrics: {
+      landPct: 25.73, desertLandPct: 15.13, forestLandPct: 16.48,
+      landPrecipMeanMm: 293.9, minElevM: -9600, maxElevM: 5950, activeSystems: 0
+    }
+  };
+  let emergentFx = [];
   let countryUniformVec = new Float32Array(30);
   let lastMVP = mat4Identity();
   let lastCamPos = [0, 0, 2.5];
@@ -288,7 +304,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
   function sampleDataAt(latDeg, lonDeg) {
     if (!WORLD || !elevArr || !metaArr) return null;
-    const W = WORLD.width, H = WORLD.height;
+    const W = gridW, H = gridH;
     let u = lonDeg / 360 + 0.5;
     u = ((u % 1) + 1) % 1;
     const v = Math.max(0, Math.min(1, 0.5 - latDeg / 180));
@@ -325,6 +341,17 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
     let regionName = 'Açık Deniz';
     let countryId = null;
+    if (dataKind === 'tectonic') {
+      if (elevM < 0) regionName = elevM > -250 ? 'Kıta Sahanlığı' : (elevM < -6000 ? 'Dalma-Batma Hendeği' : 'Açık Deniz');
+      else if (regionCode === 3) regionName = 'İç Göl / Havza';
+      else if (regionCode === 2) regionName = 'Volkanik Yay';
+      else if (metaArr[off + 3] > 140) regionName = 'Buzul / Yüksek Dağ';
+      else if (metaArr[off + 2] > 128) regionName = 'Kurak Kuşak / Çöl';
+      else if (metaArr[off + 1] > 110) regionName = 'Orman Havzası';
+      else regionName = 'Anakara';
+      if (elevM >= 0 && river > 0.36) regionName += ' · Nehir';
+      return { lat: latDeg, lon: lonDeg, elevM, slopeDeg, regionCode, countryId: null, regionName, forest, shallow, river };
+    }
     if (regionCode >= 1 && regionCode <= 7 && regionByCode[regionCode]) {
       regionName = regionByCode[regionCode].name;
       countryId = regionByCode[regionCode].id;
@@ -541,8 +568,16 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     }
     const lines = [];
     const quads = [];
-    const events = weatherSim.getEvents();
+    const events = (dataKind === 'tectonic')
+      ? emergentFx.map((e, idx) => ({ ...e, id: idx + 1 }))
+      : weatherSim.getEvents();
     const cam = lastCamPos;
+    const camN = norm3(cam);
+    const camDist = Math.max(1.02, Math.hypot(cam[0], cam[1], cam[2]));
+    const horizonDot = 1.0 / camDist;
+    const farW = Math.max(0, Math.min(1, (viewState.range - 0.9) / 0.7));
+    const farS = 1 + 0.25 * farW;
+    const orbitPuffFade = 1 - 0.85 * farW;
 
     function pushLine(a, b, r, g, bl, al) {
       lines.push(
@@ -553,8 +588,6 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
     // Billboard: dirS = küre uzayında teğet/eksen yönü, dirF = düz harita açısı.
     // asRight=true: dirS dörtgenin yatay (u) ekseni (rüzgâr/duman şeridi); false: dikey (v) ekseni (perde, kor).
-    const farW = Math.max(0, Math.min(1, (viewState.range - 0.9) / 0.7));
-    const farS = 1 + 0.25 * farW;
     // Yakında (range<~0.3) yağmur şeritleri dev dikey çizgi olur: görünürlüğü ince/seyrek tut
     const rainNear = window.__rainOld ? 1 : 0.06 + 0.94 * Math.max(0, Math.min(1, (viewState.range - 0.06) / 0.25)); // __rainOld: yalnız A/B
     function pushSprite(c, uv, hw, hh, dirS, dirF, asRight, r, g, b, a) {
@@ -584,9 +617,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
     for (const ev of events) {
       if (ev.intensity < 0.04) continue;
+      const spN = norm3(latLonToSphere(ev.lat, ev.lon, 1));
+      const camDot = spN[0] * camN[0] + spN[1] * camN[1] + spN[2] * camN[2];
+      const limbFade = viewState.flatMix > 0.5 ? 1.0 : Math.max(0, Math.min(1, (camDot - (horizonDot + 0.12)) / 0.24));
+      if (limbFade < 0.05) continue;
       const baseR = dispRadiusAt(ev.lat, ev.lon);
       const baseAlt = Math.max(0.0, baseR - 1.0);
-      const spN = norm3(latLonToSphere(ev.lat, ev.lon, 1));
       const upAx = Math.abs(spN[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
       const east = norm3(cross(upAx, spN));
       const north = norm3(cross(spN, east));
@@ -607,16 +643,16 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         const u0 = cross(v, r0);
         return [u0[0] * Math.cos(rot) + r0[0] * Math.sin(rot), u0[1] * Math.cos(rot) + r0[1] * Math.sin(rot), u0[2] * Math.cos(rot) + r0[2] * Math.sin(rot)];
       };
-      const puff = (p, size, rot, tone, a) => pushSprite(p, FX_UV.smoke, size * (1 - 0.30 * farW), size * 0.86 * (1 - 0.30 * farW), camUp(rot, p), rot + Math.PI / 2, false, tone[0], tone[1], tone[2], a * (1 - 0.55 * farW));
+      const puff = (p, size, rot, tone, a) => pushSprite(p, FX_UV.smoke, size * (1 - 0.30 * farW), size * 0.86 * (1 - 0.30 * farW), camUp(rot, p), rot + Math.PI / 2, false, tone[0], tone[1], tone[2], a * limbFade * orbitPuffFade);
       // Hacimli bulut kütlesi: kubbe biçimli kümeler, tabanı koyu, tepesi güneş alan açık ton; alttan üste çizilir
-      const cloudMass = (R, H, n, dark, light, a, seed0, sizeK = 1, lift = 0.026, lightBoost = 0) => {
+      const cloudMass = (R, H, n, dark, light, a, seed0, sizeK = 1, lift = 0.008, lightBoost = 0) => {
         const items = [];
         for (let i = 0; i < n; i++) {
           const sd = seed0 + i * 13.7;
           const u = (i * 0.618034 + sd * 0.01) % 1;
           const dome = Math.pow(Math.max(0, 1 - u), 0.6);
           const hf = (0.15 + 0.85 * ((i * 0.381966 + sd * 0.02) % 1)) * dome;
-          items.push({ ang: (sd * 2.39996 + timeSec * 0.03) % (Math.PI * 2), rr: R * Math.sqrt(u), alt: baseAlt + lift + H * hf, hf, sd, u });
+          items.push({ ang: (sd * 2.39996 + timeSec * 0.03) % (Math.PI * 2), rr: R * Math.sqrt(u), alt: baseAlt + lift + H * 0.45 * hf, hf, sd, u });
         }
         items.sort((p, q) => p.alt - q.alt);
         for (const it of items) {
@@ -652,8 +688,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
           pushSprite(cc, FX_UV.rain, 0.022, 0.030, spN, Math.PI / 2, false, 0.80, 0.90, 1.0, 0.40 * fl * I * rainNear);
         }
         // hacimli bulut kütlesi (fırtınada kuleli ve koyu, yağmurda yayvan ve gri)
-        if (storm) cloudMass(rad * 0.66, 0.085, 34, [0.22, 0.25, 0.34], [0.80, 0.82, 0.90], 0.66 * I, ev.id * 41, 1.05, 0.040, ev.flash * 0.7);
-        else cloudMass(rad * 0.70, 0.045, 22, [0.46, 0.52, 0.62], [0.90, 0.92, 0.95], 0.58 * I, ev.id * 41, 1.0, 0.040, 0);
+        if (storm) cloudMass(rad * 0.66, 0.085, 34, [0.22, 0.25, 0.34], [0.80, 0.82, 0.90], 0.66 * I, ev.id * 41, 1.05, 0.008, ev.flash * 0.7);
+        else cloudMass(rad * 0.70, 0.045, 22, [0.46, 0.52, 0.62], [0.90, 0.92, 0.95], 0.58 * I, ev.id * 41, 1.0, 0.008, 0);
         if (storm && ev.flash > 0.28) {
           for (let bIdx = 0; bIdx < 2; bIdx++) {
             const bx = (Math.sin(timeSec * 37.0 + bIdx * 4.1 + ev.id) * 0.42) * rad;
@@ -1076,6 +1112,10 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
     for (const cn of countryNodes) {
       cn.el.classList.toggle('no-hit', noHit);
+      if (dataKind === 'tectonic') {
+        cn.el.style.display = 'none';
+        continue;
+      }
       const pt = worldToScreen(cn.lat, cn.lon, 0.012);
       if (!pt) cn.el.style.display = 'none';
       else {
@@ -1222,10 +1262,10 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let lastSig = '', lastMoveT = 0, lastDrawT = 0, emaDt = 16, lastScaleT = 0;
   function render(now) {
     // Hareketsiz/boşta: 2,5 sn sonra ~15 kare/sn'ye kıs (hava/dalga animasyonu sürer)
-    const sig = viewState.targetLat + '|' + viewState.targetLon + '|' + viewState.range + '|' + viewState.heading + '|' + viewState.tilt + '|' + viewState.projMix + '|' + viewState.projTarget + '|' + viewState.flatX + '|' + viewState.flatY + '|' + viewState.flatHalfH + '|' + viewState.sunAzDeg + '|' + viewState.sunElDeg + '|' + viewState.mode + '|' + viewState.relief + '|' + viewState.showForest + viewState.showRivers + viewState.showWater + viewState.showClouds + viewState.showEvents + viewState.showGrid + viewState.showCountries + viewState.showContours + '|' + dataKind + '|' + (viewState.flyAnim ? 1 : 0) + '|' + dragging + '|' + overlayDirty + '|' + (Math.abs(panVelLat) + Math.abs(panVelLon) > 1e-6);
+    const sig = viewState.targetLat + '|' + viewState.targetLon + '|' + viewState.range + '|' + viewState.heading + '|' + viewState.tilt + '|' + viewState.projMix + '|' + viewState.projTarget + '|' + viewState.flatX + '|' + viewState.flatY + '|' + viewState.flatHalfH + '|' + viewState.sunAzDeg + '|' + viewState.sunElDeg + '|' + viewState.mode + '|' + viewState.relief + '|' + viewState.showForest + viewState.showRivers + viewState.showWater + viewState.showClouds + viewState.showEvents + viewState.showGrid + viewState.showCountries + viewState.showContours + '|' + dataKind + '|' + (viewState.flyAnim ? 1 : 0) + '|' + dragging + '|' + overlayDirty + '|' + (Math.abs(panVelLat) + Math.abs(panVelLon) > 1e-6) + '|' + simState.myr + '|' + Math.round(simState.hourOfDay * 4);
     if (sig !== lastSig) { lastSig = sig; lastMoveT = now; }
-    const moving = now - lastMoveT < 350;
-    if (!moving && !window.__noIdle && now - lastMoveT > 2500 && now - lastDrawT < 66) {
+    const moving = now - lastMoveT < 350 || simState.mode === 'geology';
+    if (!moving && !window.__noIdle && now - lastMoveT > 2500 && now - lastDrawT < 50) {
       requestAnimationFrame(render);
       return;
     }
@@ -1244,6 +1284,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     viewState.projMix += (viewState.projTarget - viewState.projMix) * 0.14;
     if (Math.abs(viewState.projTarget - viewState.projMix) < 0.001) viewState.projMix = viewState.projTarget;
 
+    const dtFrame = lastFrameMs ? Math.min(0.05, (now - lastFrameMs) * 0.001) : 0.016;
     if (viewState.flyAnim) {
       const f = viewState.flyAnim;
       const p = Math.min(1, (now - f.t0) / f.dur);
@@ -1260,11 +1301,18 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         viewState.flatHalfH = f.fh0 + (f.fh1 - f.fh0) * e;
       }
       if (p >= 1) viewState.flyAnim = null;
-    } else if (!dragging && viewState.projTarget === 0 && (Math.abs(panVelLat) > 1e-6 || Math.abs(panVelLon) > 1e-6)) {
-      viewState.targetLat = Math.max(-1.48, Math.min(1.48, viewState.targetLat + panVelLat));
-      viewState.targetLon += panVelLon;
-      panVelLat *= 0.88;
-      panVelLon *= 0.88;
+    } else if (!dragging && viewState.projTarget === 0) {
+      if (Math.abs(panVelLat) > 1e-6 || Math.abs(panVelLon) > 1e-6) {
+        viewState.targetLat = Math.max(-1.48, Math.min(1.48, viewState.targetLat + panVelLat));
+        viewState.targetLon += panVelLon;
+        panVelLat *= 0.88;
+        panVelLon *= 0.88;
+      } else if (dataKind === 'tectonic' && simState.mode !== 'paused' && viewState.range > 0.52) {
+        const spinRate = (simState.mode === 'geology' || simState.mode === 'geol')
+          ? 0.14
+          : (simState.mult >= 100 ? 0.22 : (simState.mult >= 10 ? 0.11 : 0.055));
+        viewState.targetLon -= spinRate * dtFrame;
+      }
     }
 
     const bg = getSchemeBg();
@@ -1290,8 +1338,16 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       weatherSim.update(dtSec, timeSec);
       weatherSim.packUniforms(eventPosRadBuf, eventDataBuf);
 
-      const az = viewState.sunAzDeg * DEG2RAD, el = viewState.sunElDeg * DEG2RAD;
-      const sunDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+      let sunDir;
+      if (dataKind === 'tectonic' && simState.mode !== 'paused') {
+        const tiltR = (simState.params?.axialTiltDeg ?? 23.4) * DEG2RAD;
+        const decl = Math.sin(((simState.dayOfYear - 80) / 365) * Math.PI * 2) * tiltR;
+        const sunLon = viewState.sunAzDeg * DEG2RAD + (((simState.hourOfDay || 12) - 12) / 24) * Math.PI * 2;
+        sunDir = [Math.cos(decl) * Math.sin(sunLon), Math.sin(decl), Math.cos(decl) * Math.cos(sunLon)];
+      } else {
+        const az = viewState.sunAzDeg * DEG2RAD, el = viewState.sunElDeg * DEG2RAD;
+        sunDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+      }
 
       // 0. Derin uzay yıldız alanı (koyu kip + 3B küre)
       if (viewState.projMix < 0.45 && isLight < 0.5) {
@@ -1324,7 +1380,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uShowEvents'), viewState.showEvents ? 1 : 0);
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uShowGrid'), viewState.showGrid ? 1 : 0);
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uShowCountries'), viewState.showCountries ? 1 : 0);
-      gl.uniform1f(gl.getUniformLocation(terrainProg, 'uSimBiome'), dataKind === 'g15' ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(terrainProg, 'uSimBiome'), (dataKind === 'g15' || dataKind === 'tectonic') ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(terrainProg, 'uUseSimAtmo'), dataKind === 'tectonic' ? 1 : 0);
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uShowContours'), viewState.showContours ? 1 : 0);
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uDetailLod'), lodInfo.lod);
       gl.uniform1f(gl.getUniformLocation(terrainProg, 'uCloseBoost'), lodInfo.closeBoost);
@@ -1346,6 +1403,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       gl.uniform1i(gl.getUniformLocation(terrainProg, 'uDetailTex'), 3);
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, topoAuxTex);
       gl.uniform1i(gl.getUniformLocation(terrainProg, 'uTopoAuxTex'), 4);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, atmoTex);
+      gl.uniform1i(gl.getUniformLocation(terrainProg, 'uAtmoTex'), 6);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, windTex);
+      gl.uniform1i(gl.getUniformLocation(terrainProg, 'uWindTex'), 7);
+      gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, diagTex);
+      gl.uniform1i(gl.getUniformLocation(terrainProg, 'uDiagTex'), 8);
       gl.drawElements(gl.TRIANGLES, baseMesh.idxCount, gl.UNSIGNED_INT, 0);
 
       // 1b. Kamera Merkezli Yüksek Çözünürlüklü Yerel Yama (256x256)
@@ -1418,14 +1481,20 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         gl.uniform1f(gl.getUniformLocation(waterProg, 'uDetailLod'), lodInfo.lod);
         gl.uniform1f(gl.getUniformLocation(waterProg, 'uCloseBoost'), lodInfo.closeBoost);
         gl.uniform1f(gl.getUniformLocation(waterProg, 'uTime'), timeSec);
+        gl.uniform1f(gl.getUniformLocation(waterProg, 'uUseSimAtmo'), dataKind === 'tectonic' ? 1 : 0);
         gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSunDir'), sunDir);
         gl.uniform3fv(gl.getUniformLocation(waterProg, 'uCamPos'), camPos);
         gl.uniform4fv(gl.getUniformLocation(waterProg, 'uEventPosRad'), eventPosRadBuf);
         gl.uniform4fv(gl.getUniformLocation(waterProg, 'uEventData'), eventDataBuf);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, elevTex);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uElevTex'), 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, metaTex);
+        gl.uniform1i(gl.getUniformLocation(waterProg, 'uMetaTex'), 1);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uDetailTex'), 3);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uTopoAuxTex'), 4);
+        gl.uniform1i(gl.getUniformLocation(waterProg, 'uAtmoTex'), 6);
+        gl.uniform1i(gl.getUniformLocation(waterProg, 'uWindTex'), 7);
+        gl.uniform1i(gl.getUniformLocation(waterProg, 'uDiagTex'), 8);
         gl.drawElements(gl.TRIANGLES, waterMesh.idxCount, gl.UNSIGNED_INT, 0);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -1444,10 +1513,13 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         gl.uniform1f(gl.getUniformLocation(cloudProg, 'uRelief'), viewState.relief);
         gl.uniform1f(gl.getUniformLocation(cloudProg, 'uDetailLod'), lodInfo.lod);
         gl.uniform1f(gl.getUniformLocation(cloudProg, 'uTime'), timeSec);
+        gl.uniform1f(gl.getUniformLocation(cloudProg, 'uUseSimAtmo'), dataKind === 'tectonic' ? 1 : 0);
         gl.uniform3fv(gl.getUniformLocation(cloudProg, 'uSunDir'), sunDir);
         gl.uniform3fv(gl.getUniformLocation(cloudProg, 'uCamPos'), camPos);
         gl.uniform4fv(gl.getUniformLocation(cloudProg, 'uEventPosRad'), eventPosRadBuf);
         gl.uniform4fv(gl.getUniformLocation(cloudProg, 'uEventData'), eventDataBuf);
+        gl.uniform1i(gl.getUniformLocation(cloudProg, 'uAtmoTex'), 6);
+        gl.uniform1i(gl.getUniformLocation(cloudProg, 'uWindTex'), 7);
         gl.drawElements(gl.TRIANGLES, cloudMesh.idxCount, gl.UNSIGNED_INT, 0);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -1732,6 +1804,86 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   }
 
 
+  async function fetchBinGz(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error('gzip veri yok: ' + path);
+    if (typeof DecompressionStream === 'undefined' || !r.body) throw new Error('DecompressionStream yok');
+    return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+
+  function makeDynamicTex(w, h, data = null) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    return tex;
+  }
+
+  function uploadAtmoTextures(w, h, atmoBuf, windBuf) {
+    if (!atmoTex || !windTex) return;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.bindTexture(gl.TEXTURE_2D, atmoTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(atmoBuf));
+    gl.bindTexture(gl.TEXTURE_2D, windTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(windBuf));
+  }
+
+  function startSimWorker(initPayload) {
+    if (simWorker) { simWorker.terminate(); simWorker = null; }
+    simWorker = new Worker(new URL('./simWorker.js', import.meta.url), { type: 'module' });
+    simWorker.onerror = (err) => {
+      console.error('simWorker error:', err.message, err);
+    };
+    simWorker.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m) return;
+      if (m.type === 'atmoFrame') {
+        uploadAtmoTextures(m.width, m.height, m.atmo, m.wind);
+        if (m.state) {
+          emergentFx = m.state.fxEvents || [];
+          Object.assign(simState, {
+            myr: m.state.myr,
+            dayOfYear: m.state.dayOfYear,
+            hourOfDay: m.state.hourOfDay,
+            metrics: m.state.metrics || simState.metrics
+          });
+          onSimUpdate({ ...simState });
+        }
+      } else if (m.type === 'geologyStep' || m.type === 'terrainReset' || m.type === 'terrainRefine') {
+        const e = new Int16Array(m.elev);
+        const mt = new Uint8Array(m.meta);
+        const r = new Uint8Array(m.river);
+        const dg = new Uint8Array(m.diag);
+        if (m.type === 'terrainRefine' && m.width === 512) {
+          onToast?.(`İnce hidroloji tamamlandı (${m.width}×${m.height})`);
+        }
+        if (dataKind === 'tectonic') {
+          uploadData(e, mt, r, m.width, m.height, dg);
+          tectonicData = { e, m: mt, r, d: dg, w: m.width, h: m.height, setup: WORLD.setup, vents: m.vents, params: WORLD.params, metrics: m.state?.metrics };
+        }
+        uploadAtmoTextures(m.atmoWidth, m.atmoHeight, m.atmo, m.wind);
+        if (m.state) {
+          emergentFx = m.state.fxEvents || [];
+          Object.assign(simState, {
+            myr: m.state.myr,
+            dayOfYear: m.state.dayOfYear,
+            hourOfDay: m.state.hourOfDay,
+            metrics: m.state.metrics || simState.metrics
+          });
+          onSimUpdate({ ...simState });
+        }
+      } else if (m.type === 'speedSync') {
+        simState.mode = m.mode;
+        simState.mult = m.mult;
+        onSimUpdate({ ...simState });
+      }
+    };
+    if (initPayload) simWorker.postMessage(initPayload, [initPayload.elev, initPayload.meta, initPayload.river]);
+  }
+
   // Yayın alanı ikili dosya sunmuyor: yoksa aynı verinin base64 .txt kopyasını oku.
   async function fetchBin(path) {
     const r = await fetch(path);
@@ -1777,26 +1929,70 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     cloudMesh = buildUvGridMesh(cloudProg, 128, 64);
     initSolidAndOverlay();
 
-    const [metaRes, elevBuf, mbinBuf, rivBuf] = await Promise.all([
-      fetch('./data/world_meta.json'),
-      fetchBin('./data/planet_elev.i16'),
-      fetchBin('./data/planet_meta.u8'),
-      fetchBin('./data/planet_river.u8')
-    ]);
-    WORLD = await metaRes.json();
-    elevArr = new Int16Array(elevBuf);
-    metaArr = new Uint8Array(mbinBuf);
-    riverArr = new Uint8Array(rivBuf);
+    atmoTex = makeDynamicTex(128, 64);
+    windTex = makeDynamicTex(128, 64);
 
-    const cols = new Array(10).fill([0.1, 0.15, 0.22]);
-    for (const c of WORLD.countries) { regionByCode[c.code] = c; cols[c.code] = hexToRgb01(c.color); }
-    cols[8] = [0.46, 0.43, 0.37];
-    cols[9] = [0.85, 0.88, 0.91];
-    cols.forEach((rgb, i) => {
-      countryUniformVec[i*3] = rgb[0]; countryUniformVec[i*3+1] = rgb[1]; countryUniformVec[i*3+2] = rgb[2];
-    });
+    let g0Meta = null;
+    try {
+      const [tMetaRes, tElBuf, tMtBuf, tRvBuf, tDgBuf] = await Promise.all([
+        fetch('./data/tectonic/world_tectonic.json'),
+        fetchBinGz('./data/tectonic/elev.i16.gz'),
+        fetchBinGz('./data/tectonic/meta.u8.gz'),
+        fetchBinGz('./data/tectonic/river.u8.gz'),
+        fetchBinGz('./data/tectonic/diag.u8.gz')
+      ]);
+      if (!tMetaRes.ok) throw new Error('world_tectonic.json yok');
+      WORLD = await tMetaRes.json();
+      gridW = WORLD.width; gridH = WORLD.height;
+      elevArr = new Int16Array(tElBuf);
+      metaArr = new Uint8Array(tMtBuf);
+      riverArr = new Uint8Array(tRvBuf);
+      diagArr = new Uint8Array(tDgBuf);
+      dataKind = 'tectonic';
+      if (WORLD.params?.myr !== undefined) simState.myr = WORLD.params.myr;
+      if (WORLD.metrics) simState.metrics = { ...WORLD.metrics, activeSystems: 0 };
+      if (WORLD.initialView) {
+        viewState.targetLat = WORLD.initialView.lat * DEG2RAD;
+        viewState.targetLon = WORLD.initialView.lon * DEG2RAD;
+      }
+      tectonicData = { e: elevArr, m: metaArr, r: riverArr, d: diagArr, w: gridW, h: gridH, setup: WORLD.setup, vents: WORLD.vents, params: WORLD.params, metrics: simState.metrics };
+      // Geri dönüş ve ülke paleti için arka planda G0 meta yükle
+      fetch('./data/world_meta.json').then((r) => r.ok ? r.json() : null).then((gm) => {
+        if (!gm) return;
+        g0Meta = gm;
+        const cols = new Array(10).fill([0.1, 0.15, 0.22]);
+        for (const c of gm.countries) { regionByCode[c.code] = c; cols[c.code] = hexToRgb01(c.color); }
+        cols[8] = [0.46, 0.43, 0.37]; cols[9] = [0.85, 0.88, 0.91];
+        cols.forEach((rgb, i) => { countryUniformVec[i*3] = rgb[0]; countryUniformVec[i*3+1] = rgb[1]; countryUniformVec[i*3+2] = rgb[2]; });
+        if (!WORLD.countries || WORLD.countries.length === 0) WORLD.countries = gm.countries;
+      }).catch(() => {});
+    } catch {
+      const [metaRes, elevBuf, mbinBuf, rivBuf] = await Promise.all([
+        fetch('./data/world_meta.json'),
+        fetchBin('./data/planet_elev.i16'),
+        fetchBin('./data/planet_meta.u8'),
+        fetchBin('./data/planet_river.u8')
+      ]);
+      WORLD = await metaRes.json();
+      gridW = WORLD.width; gridH = WORLD.height;
+      elevArr = new Int16Array(elevBuf);
+      metaArr = new Uint8Array(mbinBuf);
+      riverArr = new Uint8Array(rivBuf);
+      diagArr = new Uint8Array(gridW * gridH * 4);
+      dataKind = 'g0';
+    }
 
-    const W = WORLD.width, H = WORLD.height;
+    if (WORLD.countries?.length) {
+      const cols = new Array(10).fill([0.1, 0.15, 0.22]);
+      for (const c of WORLD.countries) { regionByCode[c.code] = c; cols[c.code] = hexToRgb01(c.color); }
+      cols[8] = [0.46, 0.43, 0.37];
+      cols[9] = [0.85, 0.88, 0.91];
+      cols.forEach((rgb, i) => {
+        countryUniformVec[i*3] = rgb[0]; countryUniformVec[i*3+1] = rgb[1]; countryUniformVec[i*3+2] = rgb[2];
+      });
+    }
+
+    const W = gridW, H = gridH;
     const elevRgba = new Uint8Array(W * H * 4);
     for (let i = 0; i < W * H; i++) {
       const uval = Math.max(0, Math.min(65535, elevArr[i] + 32768));
@@ -1832,6 +2028,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, W, H, 0, gl.RED, gl.UNSIGNED_BYTE, riverArr);
 
+    diagTex = makeDynamicTex(W, H, diagArr);
+
     // Mipmap + anizotropi: eğik bakışta bulanıklık/titreşim azalır
     for (const t of [metaTex, riverTex]) {
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -1847,47 +2045,94 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     topoAuxTex = buildTopoAuxTexture(gl, elevArr, landMask, W, H);
     fxAtlasTex = buildWeatherSpriteTexture(gl);
 
-    g0Data = { e: elevArr, m: metaArr, r: riverArr };
+    if (dataKind === 'g0') g0Data = { e: elevArr, m: metaArr, r: riverArr };
+    if (dataKind === 'tectonic') {
+      startSimWorker({
+        type: 'initBaked',
+        width: W, height: H,
+        elev: elevArr.buffer.slice(0),
+        meta: metaArr.buffer.slice(0),
+        river: riverArr.buffer.slice(0),
+        setup: WORLD.setup,
+        vents: WORLD.vents,
+        params: WORLD.params,
+        metrics: WORLD.metrics
+      });
+    }
     overlayDirty = true;
     requestAnimationFrame(render);
     return WORLD;
   }
 
-  function uploadData(e, m, r) {
-    const W = WORLD.width, H = WORLD.height;
+  function uploadData(e, m, r, w = WORLD?.width || 2048, h = WORLD?.height || 1024, d = null) {
+    gridW = w; gridH = h;
+    if (WORLD) { WORLD.width = w; WORLD.height = h; }
     elevArr = e; metaArr = m; riverArr = r;
-    const rgba = new Uint8Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) {
+    if (d) diagArr = d;
+    treeKey = '';
+    const rgba = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
       const u = Math.max(0, Math.min(65535, e[i] + 32768));
       rgba[i*4] = (u >> 8) & 255; rgba[i*4+1] = u & 255; rgba[i*4+3] = 255;
     }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.bindTexture(gl.TEXTURE_2D, elevTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
     gl.bindTexture(gl.TEXTURE_2D, metaTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, m);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindTexture(gl.TEXTURE_2D, riverTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, W, H, 0, gl.RED, gl.UNSIGNED_BYTE, r);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, r);
     gl.generateMipmap(gl.TEXTURE_2D);
-    const land = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) land[i] = e[i] >= 0 ? 1 : 0;
+    if (d && diagTex) {
+      gl.bindTexture(gl.TEXTURE_2D, diagTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    }
+    const land = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) land[i] = e[i] >= 0 ? 1 : 0;
     gl.deleteTexture(topoAuxTex);
-    topoAuxTex = buildTopoAuxTexture(gl, e, land, W, H);
+    topoAuxTex = buildTopoAuxTexture(gl, e, land, w, h);
     overlayDirty = true;
   }
 
-  // Veri kümesi: 'g0' (mevcut) ya da 'g15' (iklim/aşınma simülasyonu, data/sim/). Başarısızsa G0'da kalır.
+  // Veri kümesi: 'tectonic' | 'g0' | 'g15'
   async function setDataset(kind) {
     if (!WORLD || kind === dataKind) return true;
-    if (kind === 'g0') { uploadData(g0Data.e, g0Data.m, g0Data.r); dataKind = 'g0'; return true; }
+    if (kind === 'tectonic') {
+      if (!tectonicData) return false;
+      uploadData(tectonicData.e, tectonicData.m, tectonicData.r, tectonicData.w, tectonicData.h, tectonicData.d);
+      dataKind = 'tectonic';
+      if (!simWorker) {
+        startSimWorker({
+          type: 'initBaked',
+          width: tectonicData.w, height: tectonicData.h,
+          elev: tectonicData.e.buffer.slice(0),
+          meta: tectonicData.m.buffer.slice(0),
+          river: tectonicData.r.buffer.slice(0),
+          setup: tectonicData.setup, vents: tectonicData.vents, params: tectonicData.params, metrics: tectonicData.metrics
+        });
+      }
+      return true;
+    }
     try {
+      if (!g0Data) {
+        const [metaRes, elevBuf, mbinBuf, rivBuf] = await Promise.all([
+          fetch('./data/world_meta.json'),
+          fetchBin('./data/planet_elev.i16'),
+          fetchBin('./data/planet_meta.u8'),
+          fetchBin('./data/planet_river.u8')
+        ]);
+        const gm = await metaRes.json();
+        WORLD.countries = gm.countries;
+        g0Data = { e: new Int16Array(elevBuf), m: new Uint8Array(mbinBuf), r: new Uint8Array(rivBuf) };
+      }
+      if (kind === 'g0') { uploadData(g0Data.e, g0Data.m, g0Data.r, 2048, 1024); dataKind = 'g0'; return true; }
       if (!g15Data) {
         const [er, rr, br] = await Promise.all([fetchBin('./data/sim/elev_sim.i16'), fetchBin('./data/sim/river_sim.u8'), fetchBin('./data/sim/biyom.u8')]);
         const e = new Int16Array(er);
         const r = new Uint8Array(rr);
         const bm = new Uint8Array(br);
-        const n = WORLD.width * WORLD.height;
+        const n = 2048 * 1024;
         if (e.length !== n || r.length !== n || bm.length !== n) throw new Error('sim boyutu uyumsuz');
         const m = new Uint8Array(g0Data.m);
         const FOREST = [0, 0, 0, 200, 230, 20, 60, 0, 255];
@@ -1899,11 +2144,11 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         }
         g15Data = { e, m, r };
       }
-      uploadData(g15Data.e, g15Data.m, g15Data.r);
+      uploadData(g15Data.e, g15Data.m, g15Data.r, 2048, 1024);
       dataKind = 'g15';
       return true;
     } catch (err) {
-      console.warn('G1.5 yüklenemedi, G0 kalıyor:', err.message);
+      console.warn('Veri yüklenemedi:', err.message);
       return false;
     }
   }
@@ -1911,6 +2156,37 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   return {
     setDataset,
     getTreeCount: () => treeCount, getDataset: () => dataKind,
+    getSimState: () => ({ ...simState }),
+    setSimSpeed(mode, mult) {
+      simState.mode = mode;
+      simState.mult = mult;
+      simWorker?.postMessage({ type: 'setSpeed', mode, mult });
+      onSimUpdate({ ...simState });
+    },
+    toggleSimPause() {
+      if (simState.mode === 'paused') {
+        const prevM = simState._prevMode || 'weather';
+        const prevX = simState._prevMult || 1;
+        this.setSimSpeed(prevM, prevX);
+      } else {
+        simState._prevMode = simState.mode;
+        simState._prevMult = simState.mult;
+        this.setSimSpeed('paused', simState.mult);
+      }
+    },
+    resetSupercontinent(cfg) {
+      if (dataKind !== 'tectonic') { dataKind = 'tectonic'; }
+      if (!simWorker) startSimWorker(null);
+      simState.myr = 0;
+      simWorker.postMessage({ type: 'resetSupercontinent', params: cfg });
+      if (cfg?.autoStart !== false) this.setSimSpeed('geology', cfg?.startMult || 5);
+    },
+    refineTectonics() {
+      simWorker?.postMessage({ type: 'refine' });
+    },
+    setSimParams(patch) {
+      simWorker?.postMessage({ type: 'setParams', params: patch });
+    },
     init,
     viewState,
     markOverlayDirty: () => { overlayDirty = true; },

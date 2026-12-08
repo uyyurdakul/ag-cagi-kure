@@ -25,7 +25,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             return "text/css; charset=utf-8"
         if p.endswith(".json"):
             return "application/json; charset=utf-8"
-        if p.endswith(".i16") or p.endswith(".u8"):
+        if p.endswith(".i16") or p.endswith(".u8") or p.endswith(".gz"):
             return "application/octet-stream"
         return super().guess_type(path)
 
