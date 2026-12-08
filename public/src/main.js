@@ -521,7 +521,14 @@ async function boot() {
   $('chk-rivers').addEventListener('change', (e) => { viewer.viewState.showRivers = e.target.checked; });
   $('chk-water').addEventListener('change', (e) => { viewer.viewState.showWater = e.target.checked; });
   $('chk-clouds').addEventListener('change', (e) => { viewer.viewState.showClouds = e.target.checked; });
-  $('chk-events').addEventListener('change', (e) => { viewer.viewState.showEvents = e.target.checked; });
+  function syncEventsUI() {
+    const on = $('chk-events').checked;
+    viewer.viewState.showEvents = on;
+    $('btn-toggle-events')?.setAttribute('aria-pressed', String(on));
+    if ($('lbl-events-state')) $('lbl-events-state').textContent = on ? 'AÇIK' : 'KAPALI';
+  }
+  $('chk-events').addEventListener('change', syncEventsUI);
+  $('btn-toggle-events')?.addEventListener('click', () => { $('chk-events').checked = !$('chk-events').checked; syncEventsUI(); });
   $('chk-forest').addEventListener('change', (e) => { viewer.viewState.showForest = e.target.checked; viewer.markOverlayDirty(); });
   $('chk-grid').addEventListener('change', (e) => { viewer.viewState.showGrid = e.target.checked; });
   document.querySelectorAll('.data-btn').forEach((b) => {
