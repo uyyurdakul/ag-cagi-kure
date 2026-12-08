@@ -741,10 +741,32 @@ def evaluate_tectonics(setup: dict, t_myr: float, out_w: int, out_h: int, sea_le
     }
 
 
+def warped_cubic(arr: np.ndarray, px, py, pz, seed: int):
+    """Kaba alanı bikübik (basamaksız) örnekler; örnekleme koordinatı çok ölçekli fraktal kıvrımla bozulur,
+    böylece kaba ızgara hücre izi (kıyıda basamak) yerine doğal fraktal kıyı çıkar."""
+    from scipy import ndimage as ndi
+    ih, iw = arr.shape
+    h, w = px.shape
+    gx = (np.arange(w, dtype=np.float32) + 0.5) * (iw / w) - 0.5
+    gy = (np.arange(h, dtype=np.float32) + 0.5) * (ih / h) - 0.5
+    X = np.broadcast_to(gx[None, :], (h, w)).copy()
+    Y = np.broadcast_to(gy[:, None], (h, w)).copy()
+    # kaba hücre cinsinden kıvrım genliği: uzun dalga ~1,6 hücre, orta ~0,8, ince ~0,4
+    for f, a, sd in ((38.0, 1.6, 701), (95.0, 0.8, 709), (230.0, 0.4, 719)):
+        X += (fbm3(px, py, pz, f, 2, seed + sd) - 0.5) * 2.0 * a
+        Y += (fbm3(px, py, pz, f, 2, seed + sd + 50) - 0.5) * 2.0 * a
+    # boylamda sar: x'i [0,iw) aralığına al, kübik spline için yatayda dolgu ekle
+    pad = 4
+    ext = np.concatenate([arr[:, -pad:], arr, arr[:, :pad]], axis=1).astype(np.float32)
+    out = ndi.map_coordinates(ext, [np.clip(Y, 0, ih - 1), X + pad], order=3, mode='wrap', prefilter=True)
+    lo, hi = float(arr.min()), float(arr.max())
+    return np.clip(out, lo, hi).astype(np.float32)
+
+
 def synthesize_highres_terrain(tect: dict, elev_fs_512: np.ndarray, out_w: int, out_h: int, seed: int):
     """512x256 FastScape yontulmuş kabuğu yüksek çözünürlüğe (width x height) çıkartır ve sırt/volkan detayı ekler."""
     px, py, pz, _, _ = sphere_grid(out_w, out_h)
-    z_hi = bilinear_upsample(elev_fs_512, out_h, out_w)
+    z_hi = warped_cubic(elev_fs_512, px, py, pz, seed)
     c_hi = bilinear_upsample(tect["c_coast_m"], out_h, out_w)
     vfront_hi = bilinear_upsample(tect["volc_front_512"], out_h, out_w)
     pid_hi = bilinear_upsample(tect["plate_id_512"], out_h, out_w)
@@ -761,12 +783,16 @@ def synthesize_highres_terrain(tect: dict, elev_fs_512: np.ndarray, out_w: int, 
     fjord_delta = (n_fjord - 0.50) * 140.0 * smoothstep(-320.0, 120.0, z_hi) * (1.0 - smoothstep(140.0, 520.0, z_hi))
     crag_delta = ((n_crag - 0.42) * 340.0 + (n_fine - 0.5) * 130.0) * mtn_scale
     sea_delta = (n_fine - 0.5) * 120.0
+    # Kıyı bandı fraktalı (±~160 m, yalnız deniz seviyesine yakın): kıyı çizgisi her ölçekte girintili
+    n_shore = fbm3(px, py, pz, 150.0, 3, seed + 761)
+    shore_band = np.exp(-((z_hi / 260.0) ** 2))
+    shore_delta = (n_shore - 0.5) * 320.0 * shore_band
 
     # Ayrık stratovolkan konileri (yalnız volkanik yay ön cephesinde: 190..330 km & güçlü koni zirvesi)
     cone_peak = smoothstep(0.60, 0.90, volc_cones) * smoothstep(0.38, 0.85, vfront_hi)
     cone_delta = cone_peak * 950.0
 
-    elev = np.where(land_mask, z_hi + crag_delta + fjord_delta + cone_delta, z_hi + sea_delta)
+    elev = np.where(land_mask, z_hi + crag_delta + fjord_delta + cone_delta, z_hi + sea_delta) + shore_delta
     elev = np.clip(elev, -9600.0, 5950.0).astype(np.float32)
 
     volc_mask = (vfront_hi > 0.45) & (elev > 900.0) & (volc_cones > 0.66)
@@ -1035,35 +1061,43 @@ def solve_hydrology(
     erosion_steps: int,
     seed: int = 42,
 ):
-    hw, hh = 1024, 512
-    sh, sw = elev_hi.shape
-    z = area_down(elev_hi, hh, hw).astype(np.float64)
+    """Tam çözünürlükte (4320x2160): fraktal rota gürültüsü + Priority-Flood + D8 + akış birikimi + vadi oyması."""
+    from scipy import ndimage as ndi
+    hh, hw = elev_hi.shape
+    z = elev_hi.astype(np.float64)
+    area_k = (1024.0 / hw) ** 2   # hücre alanı oranı: birikim eşikleri 1024 ızgarasıyla fiziksel olarak eşdeğer kalsın
 
     p_h = bilinear_upsample(p_ann_c, hh, hw)
     pet_h = bilinear_upsample(pet_c, hh, hw)
     t_h = bilinear_upsample(t_mean_c, hh, hw)
 
-    # Kar erimesi / yüksek dağ buharlaşma azalması: dağ başlarından beslenen gür kaynaklar
     et_scale = 0.50 * smoothstep(-4.0, 24.0, t_h)
     elev_boost = 1.0 + 0.55 * smoothstep(900.0, 3200.0, z.astype(np.float32))
-    net_runoff = np.maximum(0.04, (p_h - et_scale * pet_h) * elev_boost).astype(np.float64)
+    net_runoff = (np.maximum(0.04, (p_h - et_scale * pet_h) * elev_boost) * area_k).astype(np.float64)
 
-    # Ovalarda oktilinear düz çizgi kanalları kıran tohumlu menderes sapması (±24m, yüksek dağda sönümlenir)
+    # Rota gürültüsü: ovalarda nehirler 45° / ızgara çizgisi yerine doğal kıvrılsın (dağda sönümlü)
     mx, my, mz, _, _ = sphere_grid(hw, hh)
+    zf = z.astype(np.float32)
+    low = (1.0 - smoothstep(180.0, 950.0, np.maximum(0.0, zf))) * smoothstep(4.0, 40.0, zf)
     meander = (
-        (fbm3(mx, my, mz, 22.0, 2, seed + 613) - 0.5) * 48.0
-        * (1.0 - smoothstep(180.0, 950.0, np.maximum(0.0, z.astype(np.float32))))
-        * smoothstep(4.0, 40.0, z.astype(np.float32))
-    )
+        (fbm3(mx, my, mz, 24.0, 3, seed + 613) - 0.5) * 60.0
+        + (fbm3(mx, my, mz, 110.0, 3, seed + 617) - 0.5) * 26.0
+        + (fbm3(mx, my, mz, 420.0, 2, seed + 621) - 0.5) * 9.0
+    ) * low
+    # Düzlük dolgusu eğimi: sabit eps 45°/dikey düz akış çizgileri üretir; gürültülü eps düzlükte akışı kıvırır
+    rng_f = np.random.default_rng(seed + 641)
+    eps_arr = (0.004 + 0.07 * (0.6 * fbm3(mx, my, mz, 260.0, 2, seed + 631) + 0.4 * rng_f.random((hh, hw), dtype=np.float32))).astype(np.float64)
+    del mx, my, mz
     z_route = np.where(z < 0.0, z, np.maximum(0.5, z + meander)).astype(np.float64)
 
-    # Priority-Flood (Barnes 2014): tüm deniz hücreleri ziyaret edilir, yalnız kıyı komşuları kuyruğa girer
+    # Priority-Flood (Barnes 2014): yalnız kıyı denizi kuyruğa girer, kara hücreleri tek tek açılır
     filled = z_route.copy()
     is_sea = z < 0.0
     visited = is_sea.copy()
-    coastal = np.zeros((hh, hw), dtype=bool)
     land_mask = ~is_sea
-    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)):
+    nbrs = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1))
+    coastal = np.zeros((hh, hw), dtype=bool)
+    for dy, dx in nbrs:
         sh_land = np.roll(land_mask, -dx, axis=1)
         if dy > 0:
             sh_land = np.vstack([sh_land[dy:, :], np.zeros((dy, hw), dtype=bool)])
@@ -1074,15 +1108,13 @@ def solve_hydrology(
     coastal[hh - 1, :] = True
 
     sea_y, sea_x = np.where(coastal)
-    heap = [(float(z_route[y, x]), y, x) for y, x in zip(sea_y.tolist(), sea_x.tolist())]
-    for y, x in zip(sea_y.tolist(), sea_x.tolist()):
-        visited[y, x] = True
+    heap = [(float(z_route[y, x]), int(y), int(x)) for y, x in zip(sea_y.tolist(), sea_x.tolist())]
     heapq.heapify(heap)
 
-    eps = 0.015
-    nbrs = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1))
     heappop = heapq.heappop
     heappush = heapq.heappush
+    vis = visited
+    zr = z_route
     while heap:
         cz, cy, cx = heappop(heap)
         for dx, dy in nbrs:
@@ -1090,75 +1122,62 @@ def solve_hydrology(
             if ny < 0 or ny >= hh:
                 continue
             nx = (cx + dx) % hw
-            if not visited[ny, nx]:
-                visited[ny, nx] = True
-                nz = float(z_route[ny, nx])
-                if nz <= cz + eps:
-                    nz = cz + eps
+            if not vis[ny, nx]:
+                vis[ny, nx] = True
+                nz = zr[ny, nx]
+                if nz <= cz + eps_arr[ny, nx]:
+                    nz = cz + eps_arr[ny, nx]
                     filled[ny, nx] = nz
                 heappush(heap, (nz, ny, nx))
 
-    # D8 en dik iniş yönü (eğimi diagonal sqrt(2) ile ağırlıklı)
-    best_slope = np.full((hh, hw), -1.0, dtype=np.float64)
-    recv_y = np.full((hh, hw), -1, dtype=np.int32)
-    recv_x = np.full((hh, hw), -1, dtype=np.int32)
-
-    ys_all = np.arange(hh, dtype=np.int32)[:, None]
-    xs_all = np.arange(hw, dtype=np.int32)[None, :]
+    # D8 en dik iniş (diagonal sqrt(2) ağırlıklı)
+    best_slope = np.full((hh, hw), -1.0, dtype=np.float32)
+    recv = np.full((hh, hw), -1, dtype=np.int64)
+    ys_all = np.arange(hh, dtype=np.int64)[:, None]
+    xs_all = np.arange(hw, dtype=np.int64)[None, :]
+    filled32 = filled.astype(np.float32)
+    land_b = z >= 0.0
     for dx, dy in nbrs:
         dist = 1.41421356 if (dx != 0 and dy != 0) else 1.0
         ny = np.clip(ys_all + dy, 0, hh - 1)
         nx = (xs_all + dx) % hw
-        sl = (filled - filled[ny, nx]) / dist
-        better = (z >= 0.0) & (sl > best_slope) & ((ys_all + dy >= 0) & (ys_all + dy < hh))
+        sl = (filled32 - filled32[ny, nx]) / dist
+        better = land_b & (sl > best_slope) & ((ys_all + dy >= 0) & (ys_all + dy < hh))
         best_slope = np.where(better, sl, best_slope)
-        recv_y = np.where(better, ny, recv_y)
-        recv_x = np.where(better, nx, recv_x)
+        recv = np.where(better, ny * hw + nx, recv)
+    del best_slope, filled32
 
-    # Yukarıdan aşağı akış birikimi
-    acc = net_runoff.copy()
-    order = np.argsort(-filled.ravel())
-    flat_ry = recv_y.ravel()
-    flat_rx = recv_x.ravel()
-    flat_acc = acc.ravel()
-    flat_land = (z >= 0.0).ravel()
-    for idx in order:
-        if not flat_land[idx]:
-            continue
-        ry = int(flat_ry[idx])
-        rx = int(flat_rx[idx])
-        if ry >= 0:
-            flat_acc[ry * hw + rx] += flat_acc[idx]
+    # Yukarıdan aşağı akış birikimi (yalnız kara hücreleri)
+    land_idx = np.flatnonzero(land_b.ravel())
+    order = land_idx[np.argsort(-filled.ravel()[land_idx], kind='stable')]
+    flat_acc = net_runoff.ravel().copy()
+    flat_recv = recv.ravel()
+    for idx in order.tolist():
+        r = flat_recv[idx]
+        if r >= 0:
+            flat_acc[r] += flat_acc[idx]
+    acc = flat_acc.reshape(hh, hw)
 
-    # Doğal kapalı iç göl / havza tespiti (D8 akı eşiği kesmeden saf çanak topografyası + 3x3 bütünlük)
+    # Doğal kapalı iç göl / havza
     dep_depth = np.maximum(0.0, filled - z)
     raw_lake = (z >= 140.0) & (dep_depth > 65.0) & (p_h > 420.0) & (p_h > 0.65 * pet_h)
-    lake_int = raw_lake.astype(np.int32)
-    lake_n_up = np.vstack([lake_int[0:1, :], lake_int[:-1, :]])
-    lake_n_dn = np.vstack([lake_int[1:, :], lake_int[-1:, :]])
-    lake_cnt = (
-        lake_int
-        + np.roll(lake_int, 1, axis=1) + np.roll(lake_int, -1, axis=1)
-        + lake_n_up + np.roll(lake_n_up, 1, axis=1) + np.roll(lake_n_up, -1, axis=1)
-        + lake_n_dn + np.roll(lake_n_dn, 1, axis=1) + np.roll(lake_n_dn, -1, axis=1)
-    )
-    lake_mask = raw_lake & (lake_cnt >= 4)
+    lake_f = ndi.uniform_filter(raw_lake.astype(np.float32), size=3, mode=('nearest', 'wrap')) * 9.0
+    lake_mask = raw_lake & (lake_f >= 3.5)
 
-    # Keskin dallanan nehir yoğunluğu: göl içi gizlenir, aşırı kalınlaşma yapılmaz
-    riv_raw = np.where((z >= 0.0) & (~lake_mask), np.maximum(0.0, acc - 420.0), 0.0).astype(np.float32)
+    riv_raw = np.where(land_b & (~lake_mask), np.maximum(0.0, acc - 420.0), 0.0).astype(np.float32)
     riv_norm = np.clip(np.log1p(riv_raw * 0.0052) / 4.35, 0.0, 1.0).astype(np.float32)
-    riv_norm = np.maximum(riv_norm, 0.34 * smooth_sphere_box(riv_norm, passes=1))
+    # Nehir çizgisi görünür genişlik: ana kollar 2-3 piksele yayılır, doğal kıvrım korunur
+    riv_wide = ndi.gaussian_filter(ndi.grey_dilation(riv_norm, size=(3, 3), mode=('nearest', 'wrap')), 0.9, mode=('nearest', 'wrap'))
+    riv_norm = np.clip(np.maximum(riv_norm, 0.85 * riv_wide * (riv_norm > 0.12).astype(np.float32) + 0.0), 0.0, 1.0)
 
-    # Akarsu vadi oyması (FastScape ana vadileri zaten yonttuğundan son nehir yatağı hafif netleştirilir)
-    incision = -np.minimum(140.0, np.power(np.clip(riv_norm, 0.0, 1.0), 0.85) * (erosion_steps * 3.4))
-    incision *= smoothstep(10.0, 260.0, z.astype(np.float32))
-    incision_hi = bilinear_upsample(incision.astype(np.float32), sh, sw)
-    elev_eroded = np.where(elev_hi > 4.0, np.maximum(2.0, elev_hi + incision_hi), elev_hi).astype(np.float32)
+    # Vadi oyması tam çözünürlükte, kanaldan yumuşak yamaçlara yayılır
+    incision = -np.minimum(140.0, np.power(riv_norm, 0.85) * (erosion_steps * 3.4)).astype(np.float32)
+    incision = ndi.gaussian_filter(incision, 1.6, mode=('nearest', 'wrap'))
+    incision *= smoothstep(10.0, 260.0, zf)
+    elev_eroded = np.where(zf > 4.0, np.maximum(2.0, zf + incision), zf).astype(np.float32)
 
-    riv_hi = bilinear_upsample(riv_norm, sh, sw)
-    riv_hi = np.where(elev_eroded >= -10.0, riv_hi, 0.0)
-    lake_hi = bilinear_upsample(lake_mask.astype(np.float32), sh, sw) > 0.50
-    return elev_eroded, np.clip(riv_hi, 0.0, 1.0).astype(np.float32), lake_hi
+    riv_hi = np.where(elev_eroded >= -10.0, riv_norm, 0.0)
+    return elev_eroded, np.clip(riv_hi, 0.0, 1.0).astype(np.float32), lake_mask
 
 
 # ---------------------------------------------------------------------------

@@ -3,12 +3,12 @@
   "radiusKm": 6371.0,
   "width": 4320,
   "height": 2160,
-  "elevMinM": -9582,
-  "elevMaxM": 5287,
+  "elevMinM": -9600,
+  "elevMaxM": 5340,
   "hasRivers": true,
   "initialView": {
     "lat": 0.33,
-    "lon": -165.67
+    "lon": -166.33
   },
   "countries": [],
   "params": {
@@ -214,73 +214,73 @@
   },
   "vents": [
     {
-      "lat": 59.21,
-      "lon": 13.29
+      "lat": 59.29,
+      "lon": 13.12
     },
     {
-      "lat": 59.62,
-      "lon": 33.54
+      "lat": 81.04,
+      "lon": 142.38
     },
     {
-      "lat": -20.96,
-      "lon": 153.04
-    },
-    {
-      "lat": 83.46,
-      "lon": 146.12
-    },
-    {
-      "lat": 60.79,
-      "lon": 145.29
-    },
-    {
-      "lat": 47.04,
-      "lon": 99.29
-    },
-    {
-      "lat": 22.29,
-      "lon": 100.54
+      "lat": 48.29,
+      "lon": 99.71
     },
     {
       "lat": 9.38,
-      "lon": 86.38
+      "lon": 86.04
+    },
+    {
+      "lat": 60.62,
+      "lon": 144.29
+    },
+    {
+      "lat": 60.04,
+      "lon": 152.46
+    },
+    {
+      "lat": -22.04,
+      "lon": 153.46
+    },
+    {
+      "lat": 7.46,
+      "lon": 78.38
+    },
+    {
+      "lat": 59.79,
+      "lon": 33.37
+    },
+    {
+      "lat": 56.54,
+      "lon": -4.54
+    },
+    {
+      "lat": 63.38,
+      "lon": 138.21
     },
     {
       "lat": 4.12,
       "lon": 59.96
-    },
-    {
-      "lat": -12.21,
-      "lon": -162.79
-    },
-    {
-      "lat": 33.88,
-      "lon": -144.79
-    },
-    {
-      "lat": -30.12,
-      "lon": 153.04
     }
   ],
   "metrics": {
     "t0LargestComponent": 1.0,
-    "landPct": 24.48,
-    "landMedianM": 550.4,
-    "highMtnPct": 4.78,
+    "landPct": 24.71,
+    "landMedianM": 563.2,
+    "highMtnPct": 5.04,
     "polarIcePct": 70.9,
-    "desertLandPct": 27.56,
-    "forestLandPct": 28.65,
-    "lakeLandPct": 0.23,
-    "riverHeadMeanM": 848.7,
-    "riverMidMeanM": 647.5,
-    "riverMouthMeanM": 372.4,
-    "riverHeadP80M": 1150.9,
-    "riverMouthP20M": 126.8,
-    "landPrecipMeanMm": 426.1,
+    "desertLandPct": 27.31,
+    "forestLandPct": 29.01,
+    "lakeLandPct": 0.3,
+    "riverHeadMeanM": 709.1,
+    "riverMidMeanM": 647.3,
+    "riverMouthMeanM": 483.2,
+    "riverHeadP80M": 1044.9,
+    "riverMouthP20M": 191.5,
+    "landPrecipMeanMm": 455.3,
     "tropPrecipMeanMm": 2669.3,
     "subtropPrecipMeanMm": 1791.6,
-    "minElevM": -9582,
-    "maxElevM": 5287,
-    "buildSec": 50.03
+    "minElevM": -9600,
+    "maxElevM": 5340,
+    "buildSec": 140.55
   }
 }
