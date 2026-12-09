@@ -388,7 +388,20 @@ def build():
 
     elev_i16 = np.rint(np.clip(elev, -10000.0, 6000.0)).astype("<i2")
 
-    forest_u8 = np.rint(np.clip(np.maximum(known_forest, unk_forest) * (1.0 - river_vis * 0.85), 0.0, 1.0) * 255.0).astype(np.uint8)
+    # Tarım toprağı kuralı: delta, taşkın ovası ve verimli akarsu kenarları ağaçsız (orman yalnız yamaç/dağ/verimsiz toprak)
+    gy_e, gx_e = np.gradient(elev.astype(np.float32))
+    slope_m = np.hypot(gx_e, gy_e)
+    flood_wide = np.clip(blur_f32(river_bridge, 3.6 * SCALE_HW, wrap_x=True) * 2.6, 0.0, 1.0)
+    low_basin = np.clip((480.0 - elev) / 360.0, 0.0, 1.0)
+    flat_plain = np.clip((190.0 - slope_m) / 145.0, 0.0, 1.0)
+    delta_umayri = (region == 3) & (elev < 280.0) & (blur_f32(river_bridge, 5.5 * SCALE_HW, wrap_x=True) > 0.035)
+    fertile_clear = np.clip(np.maximum(river_vis * 1.45, flood_wide * (0.45 + 0.55 * low_basin * flat_plain)), 0.0, 1.0)
+    fertile_clear = np.where(delta_umayri, np.maximum(fertile_clear, 0.95), fertile_clear)
+    forest_raw = np.maximum(known_forest, unk_forest) * (1.0 - fertile_clear)
+    forest_raw[fertile_clear > 0.48] = 0.0
+    forest_raw[region == 2] = 0.0
+    forest_u8 = np.rint(np.clip(forest_raw, 0.0, 1.0) * 255.0).astype(np.uint8)
+    fertile_cleared_pct = 100.0 * float(np.sum(all_land & (fertile_clear > 0.48)) / max(1, np.sum(all_land)))
     shallow_u8 = np.rint(np.clip(shelf_all, 0.0, 1.0) * 255.0).astype(np.uint8)
     snow_u8 = np.rint(np.clip(np.where(polar_blend > 0.02, np.maximum(known_snow, polar_blend), known_snow) * (1.0 - river_vis * 0.65), 0.0, 1.0) * 255.0).astype(np.uint8)
     river_u8 = np.rint(np.clip(np.maximum(river_vis, valley_shape * 0.55), 0.0, 1.0) * 255.0).astype(np.uint8)
@@ -479,7 +492,7 @@ def build():
     polar_pct = 100.0 * float(np.sum(polar_ice * w_cos) / np.sum(w_cos))
     flat_land_ratio = float(np.mean((elev[known_land] < 25.0)))
     river_pct = 100.0 * float(np.sum(river_raw > 0.2) / max(1, np.sum(all_land)))
-    print(f"G0 build OK: {W}x{H} | elev [{int(elev_i16.min())}m, {int(elev_i16.max())}m] | kara(bilinen)={known_pct:.1f}% toplam_kara={all_land_pct:.1f}% (+kutup {polar_pct:.1f}%) | nehir={river_pct:.1f}% | Tamuk forest={(forest_u8[region==2]>0).sum()} | flat<25m={flat_land_ratio:.3f}")
+    print(f"G0 build OK: {W}x{H} | elev [{int(elev_i16.min())}m, {int(elev_i16.max())}m] | kara(bilinen)={known_pct:.1f}% toplam_kara={all_land_pct:.1f}% (+kutup {polar_pct:.1f}%) | nehir={river_pct:.1f}% | fertile_cleared={fertile_cleared_pct:.1f}% | Tamuk forest={(forest_u8[region==2]>0).sum()} | flat<25m={flat_land_ratio:.3f}")
     for c in countries_out:
         print(f"  {c['name']:10s} lat={c['centerLat']:6.2f} lon={c['centerLon']:6.2f} target={c['targetAlive']}/{c['targetInstalled']}")
 

@@ -857,12 +857,38 @@ void main() {
         float shoreRk = (1.0 - smoothstep(0.0, 160.0, zEff)) * smoothstep(4.5, 11.0, rockSlopeDeg + (rkLow - 0.5) * 10.0) * (0.7 + 0.6 * rkLow);
         col = mix(col, mix(vec3(0.34, 0.29, 0.25), vec3(0.55, 0.49, 0.42), smoothstep(0.3, 0.75, rkLow)), nearK * shoreRk * 0.92);
       }
-      // Yakın mod: tarla parselleri (ova, orman dışı) ve çamurlu/kumlu kıyı şeridi
+      // Yöresine göre tarım alanı (delta, taşkın ovası, verimli akarsu kenarı — ağaçsız ekili parseller)
+      float riverFertile = smoothstep(0.03, 0.24, riverStr);
+      if (uDetailLod > 0.20) {
+        float valleyCropMask = riverFertile * (1.0 - smoothstep(2.5, 9.0, slopeDeg)) * (1.0 - smoothstep(0.10, 0.36, forestCov)) * (1.0 - wVolc);
+        vec3 valleyTint = (reg == 3)
+          ? vec3(0.32, 0.50, 0.20)
+          : ((reg == 1 || reg == 5) ? vec3(0.56, 0.54, 0.24) : ((reg == 4 || reg == 6) ? vec3(0.42, 0.48, 0.21) : vec3(0.40, 0.47, 0.25)));
+        col = mix(col, valleyTint, valleyCropMask * smoothstep(0.20, 0.55, uDetailLod) * 0.28);
+      }
       if (nearK > 0.02) {
-        float fieldMask = smoothstep(0.58, 0.78, vnoise3(spN * 48.0 + 2.0)) * (1.0 - smoothstep(2.0, 7.0, slopeDeg)) * (1.0 - forestCov) * smoothstep(4.0, 60.0, zEff) * (1.0 - smoothstep(350.0, 900.0, zEff)) * (1.0 - wDesert) * (1.0 - wVolc);
+        float basinPlain = smoothstep(0.42, 0.72, vnoise3(spN * 42.0 + 2.0));
+        float fieldArea = max(riverFertile, basinPlain * 0.72);
+        float fieldMask = fieldArea * (1.0 - smoothstep(2.5, 9.0, slopeDeg)) * (1.0 - smoothstep(0.10, 0.36, forestCov)) * smoothstep(3.0, 40.0, zEff) * (1.0 - smoothstep(380.0, 950.0, zEff)) * (1.0 - wVolc) * (1.0 - wDesert * (1.0 - riverFertile));
         float cellH = hash31(floor(spN * 760.0));
-        vec3 fieldCol = mix(vec3(0.47, 0.50, 0.22), vec3(0.66, 0.58, 0.30), step(0.55, cellH));
-        col = mix(col, fieldCol * (0.90 + 0.22 * hash31(floor(spN * 760.0) + 3.7)), fieldMask * nearK * 0.36);
+        float toneH = 0.88 + 0.24 * hash31(floor(spN * 760.0) + 3.7);
+        vec3 regC0 = vec3(0.48, 0.51, 0.22);
+        vec3 regC1 = vec3(0.64, 0.56, 0.27);
+        if (reg == 3) {
+          regC0 = vec3(0.28, 0.48, 0.19);
+          regC1 = vec3(0.42, 0.54, 0.22);
+        } else if (reg == 1 || reg == 5) {
+          regC0 = vec3(0.54, 0.52, 0.23);
+          regC1 = vec3(0.72, 0.60, 0.28);
+        } else if (reg == 4 || reg == 6) {
+          regC0 = vec3(0.36, 0.46, 0.20);
+          regC1 = vec3(0.56, 0.50, 0.25);
+        } else if (reg == 7) {
+          regC0 = vec3(0.38, 0.45, 0.24);
+          regC1 = vec3(0.50, 0.49, 0.28);
+        }
+        vec3 fieldCol = mix(regC0, regC1, step(0.52, cellH));
+        col = mix(col, fieldCol * toneH, fieldMask * nearK * mix(0.38, 0.58, riverFertile));
         // Ek ölçekler: yaklaştıkça yeni frekans (çim/kaya tutamı), kıyıda kaya çıkıntıları
         if (uCloseBoost > 0.30) {
           float fineN = vnoise3(spN * 6200.0) * 0.6 + vnoise3(spN * 14500.0) * 0.4;
