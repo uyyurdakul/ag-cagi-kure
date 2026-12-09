@@ -37,9 +37,9 @@ const SPAWN_POOLS = {
     { lat: -36.0, lon: 120.0, dLat: 0.08, dLon: 0.32, hint: 'Dış Güney Okyanusu' }
   ],
   sandstorm: [
-    { lat: -4.0, lon: -5.0,  dLat: 0.06, dLon: 0.42, hint: 'Kami Büyük Çölü' },
-    { lat: -9.0, lon: 2.0,   dLat: 0.08, dLon: -0.36, hint: 'Kami Güney Kumulları' },
-    { lat: 2.0,  lon: -10.0, dLat: -0.06, dLon: 0.46, hint: 'Kami Batı Eşiği' }
+    { lat: -4.0, lon: -5.0,  dLat: 0.06, dLon: 0.42, hint: 'Kumi Büyük Çölü' },
+    { lat: -9.0, lon: 2.0,   dLat: 0.08, dLon: -0.36, hint: 'Kumi Güney Kumulları' },
+    { lat: 2.0,  lon: -10.0, dLat: -0.06, dLon: 0.46, hint: 'Kumi Batı Eşiği' }
   ],
   blizzard: [
     { lat: 57.0, lon: -4.0,  dLat: -0.05, dLon: 0.40, hint: 'K1 Kuzey Yaylası' },

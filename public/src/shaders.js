@@ -806,7 +806,7 @@ void main() {
       vec3 rockPaint = mix(vec3(0.46, 0.40, 0.33), vec3(0.34, 0.31, 0.28), smoothstep(0.3, 0.7, brushCoarse));
       col = mix(col, rockPaint, cliff * 0.65);
 
-      // Kami Çölü (K4) ve kurak yayla: sıcak oyulmuş kumtaşı, terakota ve kayalık sırtlar
+      // Kumi Çölü (K4) ve kurak yayla: sıcak oyulmuş kumtaşı, terakota ve kayalık sırtlar
       float dunePat = clamp(brushBand * 0.55 + b0.y * 0.45, 0.0, 1.0);
       vec3 desertCol = mix(vec3(0.74, 0.54, 0.33), vec3(0.54, 0.33, 0.21), smoothstep(0.22, 0.80, marb * 0.62 + dunePat * 0.38));
       desertCol = mix(desertCol, vec3(0.40, 0.30, 0.24), smoothstep(0.20, 0.70, cliff) * 0.65);
