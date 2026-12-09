@@ -220,7 +220,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let diagArr = null;
   let regionByCode = [];
   // Örneklemeli orman: yalnız yakın yamada, dünyaya sabitlenmiş hücre ızgarasından (meta.g yoğunluğu)
-  const TREE_N = isMobile ? 76 : 120, TREE_MAX = isMobile ? 6000 : 22000;
+  const TREE_N = isMobile ? 64 : 96, TREE_MAX = isMobile ? 4000 : 11000;
   let treeProg, treeVao, treeBuf, treeCount = 0, treeKey = '';
   const treeData = new Float32Array(TREE_MAX * 4);
   function hash2i(i, j, k) {
@@ -254,8 +254,9 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         if (metaSimOff ? metaArr[mi + 2] > 100 : (metaArr[mi] === 6 || metaArr[mi] === 2)) continue;
         const e = elevArr[iy * W + ix];
         if (e < 10 || e > 1900) continue;
-        if (riverArr[iy * W + ix] > 120) continue;
+        if (riverArr[iy * W + ix] > 48) continue;
         const ex = elevArr[iy * W + Math.min(W - 1, ix + 1)] - elevArr[iy * W + Math.max(0, ix - 1)];
+        if (e < 140 && Math.abs(ex) < 35) continue; // düz bereketli ovada ağaç yok
         if (Math.abs(ex) > 520) continue; // dik yamada ağaç yok
         const p = Math.min(1, (g - 0.12) / 0.35);
         if (r3 > p * 1.15) continue;
@@ -1252,7 +1253,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let renderScale = 1;
   function resize() {
     if (exporting) return;
-    const maxDpr = isMobile ? 1.25 : 2.0;
+    const maxDpr = isMobile ? 1.15 : 1.35;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr) * renderScale;
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -1310,15 +1311,15 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     // Hareket sırasında ağır karelerde çözünürlüğü geçici düşür, duruncu tam çözünürlük
     if (lastDrawT) emaDt = emaDt * 0.9 + Math.min(200, now - lastDrawT) * 0.1;
     lastDrawT = now;
-    // Uyarlamalı çözünürlük: mobilde taban 0,60; masaüstünde 0,72; durunca tam çözünürlük
-    const minScale = isMobile ? 0.60 : 0.72;
+    // Uyarlamalı çözünürlük: mobilde taban 0,52; masaüstünde 0,58; 800ms sonra tam çözünürlük
+    const minScale = isMobile ? 0.52 : 0.58;
     if (window.__fullRes) renderScale = 1;
-    else if (now - lastMoveT < 1600 && now - lastScaleT > 350) {
+    else if (now - lastMoveT < 800 && now - lastScaleT > 250) {
       lastScaleT = now;
-      const want = Math.max(minScale, Math.min(1, renderScale * Math.sqrt(26 / Math.max(8, emaDt))));
-      renderScale += Math.max(-0.12, Math.min(0.06, want - renderScale));
+      const want = Math.max(minScale, Math.min(1, renderScale * Math.sqrt(18 / Math.max(8, emaDt))));
+      renderScale += Math.max(-0.14, Math.min(0.08, want - renderScale));
       renderScale = Math.round(renderScale * 100) / 100;
-    } else if (now - lastMoveT >= 1600) renderScale = 1; // durunca tam çözünürlük
+    } else if (now - lastMoveT >= 800) renderScale = 1; // durunca tam çözünürlük
     resize();
     drawFrame(now);
     requestAnimationFrame(render);
@@ -1427,7 +1428,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       // 1. Katı Arazi + Deniz Tabanı (dinamik çözünürlük)
       gl.depthMask(true);
       gl.useProgram(terrainProg);
-      const baseMesh = exporting?.terrain || (lodInfo.tier === 0 ? terrainLo : terrainMid);
+      const baseMesh = exporting?.terrain || ((lodInfo.tier === 0 || lodInfo.usePatch) ? terrainLo : terrainMid);
       gl.bindVertexArray(baseMesh.vao);
       gl.uniformMatrix4fv(gl.getUniformLocation(terrainProg, 'uMVP'), false, mvp);
       gl.uniform4f(gl.getUniformLocation(terrainProg, 'uUvRect'), 0.0, 0.0, 1.0, 1.0);
@@ -1562,7 +1563,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       }
 
       // 2b. Yörünge Bulut Kabuğu
-      if (viewState.showClouds && viewState.mode < 0.5 && viewState.projMix < 0.45) {
+      if (viewState.showClouds && viewState.mode < 0.5 && viewState.projMix < 0.45 && lodInfo.lod <= 0.72) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
@@ -2283,26 +2284,35 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     }
     overlayDirty = true;
     requestAnimationFrame(render);
-    if (dataKind !== 'tectonic') loadTectonicBackground();
     return WORLD;
   }
 
-  // Varsayılan veri G0'dır; tektonik dünya menüden seçilebilsin diye arka planda hazırlanır
-  async function loadTectonicBackground() {
-    try {
-      const [tMetaRes, tElBuf, tMtBuf, tRvBuf, tDgBuf] = await Promise.all([
-        fetch('./data/tectonic/world_tectonic.json'),
-        fetchBinGz('./data/tectonic/elev.i16.gz'),
-        fetchBinGz('./data/tectonic/meta.u8.gz'),
-        fetchBinGz('./data/tectonic/river.u8.gz'),
-        fetchBinGz('./data/tectonic/diag.u8.gz')
-      ]);
-      if (!tMetaRes.ok) return;
-      const tw = await tMetaRes.json();
-      tectonicData = { e: new Int16Array(tElBuf), m: new Uint8Array(tMtBuf), r: new Uint8Array(tRvBuf), d: new Uint8Array(tDgBuf), w: tw.width, h: tw.height, setup: tw.setup, vents: tw.vents, params: tw.params, metrics: tw.metrics ? { ...tw.metrics, activeSystems: 0 } : undefined };
-    } catch (err) {
-      console.warn('Tektonik veri yüklenemedi:', err.message);
-    }
+  // Varsayılan veri G0'dır; tektonik veri yalnız kullanıcı Tektonik seçeneğini açtığında yüklenir
+  let tectonicLoadPromise = null;
+  function loadTectonicBackground() {
+    if (tectonicData) return Promise.resolve(tectonicData);
+    if (tectonicLoadPromise) return tectonicLoadPromise;
+    tectonicLoadPromise = (async () => {
+      try {
+        const [tMetaRes, tElBuf, tMtBuf, tRvBuf, tDgBuf] = await Promise.all([
+          fetch('./data/tectonic/world_tectonic.json'),
+          fetchBinGz('./data/tectonic/elev.i16.gz'),
+          fetchBinGz('./data/tectonic/meta.u8.gz'),
+          fetchBinGz('./data/tectonic/river.u8.gz'),
+          fetchBinGz('./data/tectonic/diag.u8.gz')
+        ]);
+        if (!tMetaRes.ok) return null;
+        const tw = await tMetaRes.json();
+        tectonicData = { e: new Int16Array(tElBuf), m: new Uint8Array(tMtBuf), r: new Uint8Array(tRvBuf), d: new Uint8Array(tDgBuf), w: tw.width, h: tw.height, setup: tw.setup, vents: tw.vents, params: tw.params, metrics: tw.metrics ? { ...tw.metrics, activeSystems: 0 } : undefined };
+        return tectonicData;
+      } catch (err) {
+        console.warn('Tektonik veri yüklenemedi:', err.message);
+        return null;
+      } finally {
+        tectonicLoadPromise = null;
+      }
+    })();
+    return tectonicLoadPromise;
   }
 
   function uploadData(e, m, r, w = WORLD?.width || 2048, h = WORLD?.height || 1024, d = null) {
@@ -2340,6 +2350,10 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   async function setDataset(kind) {
     if (!WORLD || kind === dataKind) return true;
     if (kind === 'tectonic') {
+      if (!tectonicData) {
+        onToast?.('Tektonik veri yükleniyor…');
+        await loadTectonicBackground();
+      }
       if (!tectonicData) return false;
       uploadData(tectonicData.e, tectonicData.m, tectonicData.r, tectonicData.w, tectonicData.h, tectonicData.d);
       dataKind = 'tectonic';

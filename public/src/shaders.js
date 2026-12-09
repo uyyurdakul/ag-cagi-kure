@@ -629,9 +629,9 @@ float calcShadow(vec2 uv, float zHere, vec3 spN, vec3 east, vec3 north, float co
   float tanSun = clamp(sunUp / rayLen, 0.08, 4.0);
   float stepGroundM = stepUvLen * PI * 6371000.0;
   float reliefBoost = max(1.0, uRelief * (0.72 + 0.42 * uDetailLod + 0.36 * uCloseBoost));
-  int maxSteps = int(mix(5.0, 8.0, uDetailLod) + 0.5);
+  int maxSteps = int(mix(3.0, 5.0, uDetailLod) + 0.5);
   float maxOcc = 0.0;
-  for (int i = 1; i <= 8; i++) {
+  for (int i = 1; i <= 5; i++) {
     if (i > maxSteps) break;
     float fi = float(i);
     float zRay = zHere + (fi * stepGroundM * tanSun) / reliefBoost;
@@ -654,10 +654,52 @@ void main() {
   vec2 dv = vec2(0.0, 1.0 / sz.y);
 
   float z = sampleElev(vUV);
-  float zx1 = sampleElev(vUV + du);
-  float zx0 = sampleElev(vUV - du);
-  float zy1 = sampleElev(vUV - dv);
-  float zy0 = sampleElev(vUV + dv);
+  vec3 spN = normalize(vSphereDir);
+  float zEff = abs(z) < 36.0 ? z + coastMicro(spN, uDetailLod, uCloseBoost) * smoothstep(36.0, 0.0, abs(z)) : z;
+  bool isLand = zEff >= 0.0;
+
+  if (!isLand && uMode < 0.5 && uDbg < 0.5 && z < -45.0) {
+    float farK0 = 1.0 - smoothstep(0.10, 0.42, uDetailLod);
+    float dT0 = clamp((-z) / 4800.0, 0.0, 1.0);
+    vec3 sandBed0 = vec3(0.50, 0.76, 0.74);
+    vec3 slopeBed0 = vec3(0.22, 0.42, 0.50);
+    vec3 abyssBed0 = vec3(0.06, 0.16, 0.29);
+    vec3 bed0 = dT0 < 0.18 ? mix(sandBed0, slopeBed0, dT0 / 0.18) : mix(slopeBed0, abyssBed0, (dT0 - 0.18) / 0.82);
+    float sunCos0 = mix(dot(spN, uSunDir), 0.85, uProjMix);
+    float dayMask0 = mix(smoothstep(-0.18, 0.24, sunCos0), 1.0, uProjMix);
+    float twilight0 = exp(-pow((sunCos0 - 0.01) / 0.15, 2.0)) * (1.0 - uProjMix);
+    float ndotl0 = max(dot(spN, uSunDir), 0.0);
+    vec3 amb0 = mix(vec3(0.04, 0.07, 0.16), vec3(0.14, 0.22, 0.38), dayMask0);
+    vec3 lit0 = bed0 * (amb0 + vec3(1.26, 1.08, 0.84) * ndotl0 + vec3(1.12, 0.44, 0.16) * twilight0 * 0.48);
+    if (uProjMix < 0.5) {
+      vec3 V0 = normalize(uCamPos - vWorldPos);
+      float hazeFade0 = (1.0 - uProjMix * 2.0) * (1.0 - smoothstep(0.18, 0.74, uDetailLod));
+      float limb0 = pow(clamp(1.0 - max(dot(spN, V0), 0.0), 0.0, 1.0), 2.8);
+      vec3 rayCol0 = mix(vec3(0.07, 0.14, 0.24), vec3(0.32, 0.66, 0.88), dayMask0) + vec3(0.45, 0.25, 0.16) * twilight0;
+      lit0 = mix(lit0, rayCol0, limb0 * hazeFade0 * mix(0.48, 0.28, farK0));
+    }
+    lit0 = acesTone(lit0 * 1.04);
+    if (uShowGrid > 0.5) {
+      float lonDeg0 = (vUV.x - 0.5) * 360.0;
+      float latDeg0 = (0.5 - vUV.y) * 180.0;
+      float cosLat0 = max(0.25, cos(radians(latDeg0)));
+      float dLon0 = abs(fract(lonDeg0 / 15.0 + 0.5) - 0.5);
+      float dLat0 = abs(fract(latDeg0 / 15.0 + 0.5) - 0.5);
+      float gLine0 = max(1.0 - smoothstep(0.0, 0.016 / cosLat0, dLon0), 1.0 - smoothstep(0.0, 0.016, dLat0));
+      float eqLine0 = 1.0 - smoothstep(0.0, 0.30, abs(latDeg0));
+      lit0 = mix(lit0, mix(vec3(0.65, 0.76, 0.80), vec3(0.34, 0.27, 0.19), farK0), gLine0 * mix(0.20, 0.30, farK0));
+      lit0 = mix(lit0, vec3(0.35, 0.78, 0.82), eqLine0 * 0.34 * (1.0 - farK0 * 0.5));
+    }
+    fragColor = vec4(lit0, 1.0);
+    return;
+  }
+
+  vec2 zx10 = vec2(sampleElev(vUV + du), sampleElev(vUV - du));
+  vec2 zy10 = vec2(sampleElev(vUV - dv), sampleElev(vUV + dv));
+  float zx1 = zx10.x;
+  float zx0 = zx10.y;
+  float zy1 = zy10.x;
+  float zy0 = zy10.y;
 
   float lat = (0.5 - vUV.y) * PI;
   float cosLat = max(0.18, cos(lat));
@@ -668,14 +710,11 @@ void main() {
   float slopeTan = sqrt(gx * gx + gy * gy);
   float slopeDeg = degrees(atan(slopeTan));
 
-  vec3 spN = normalize(vSphereDir);
   vec3 upAxis = abs(spN.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
   vec3 east = normalize(cross(upAxis, spN));
   vec3 north = cross(spN, east);
 
   int reg = sampleRegion(vUV);
-  float zEff = abs(z) < 36.0 ? z + coastMicro(spN, uDetailLod, uCloseBoost) * smoothstep(36.0, 0.0, abs(z)) : z;
-  bool isLand = zEff >= 0.0;
 
   // Uzak (strateji haritası) ve yakın (gezinti) mod ağırlıkları: sürekli, eşiksiz
   float farK = 1.0 - smoothstep(0.10, 0.42, uDetailLod);
@@ -684,18 +723,24 @@ void main() {
   vec2 fwUV = max(fwidth(vUV), vec2(1e-6));
   float detailMix = clamp(uDetailLod * 0.72 + uCloseBoost * 0.28, 0.0, 1.0);
   float eps = mix(0.0045, 0.00014, detailMix);
-  vec2 bL = fbmLandLite(spN, uDetailLod);
+  vec2 bL = vec2(0.5);
   vec2 b0 = bL;
-  vec2 bx = fbmLandLite(normalize(spN + east * eps), uDetailLod);
-  vec2 by = fbmLandLite(normalize(spN + north * eps), uDetailLod);
-  float biomeGain = (reg == 6) ? 0.52 : (reg == 2 ? 1.30 : 1.0);
-  float microGain = isLand
-    ? (0.00050 + 0.0022 * uDetailLod + 0.0021 * uCloseBoost) * biomeGain * (0.48 + 0.30 * nearK + 0.72 * clamp(zEff / 1500.0, 0.0, 1.0) + 0.65 * smoothstep(4.5, 16.0, slopeDeg))
-    : (0.00016 + 0.00024 * uDetailLod) * smoothstep(550.0, 20.0, -zEff);
-  float dbx = ((bx.x - bL.x) * 0.45 + (bx.y - bL.y) * 0.55) / max(0.00012, eps);
-  float dby = ((by.x - bL.x) * 0.45 + (by.y - bL.y) * 0.55) / max(0.00012, eps);
-  float mgx = clamp(dbx * microGain, -1.15, 1.15);
-  float mgy = clamp(dby * microGain, -1.15, 1.15);
+  float mgx = 0.0;
+  float mgy = 0.0;
+  if (uDetailLod >= 0.14) {
+    bL = fbmLandLite(spN, uDetailLod);
+    b0 = bL;
+    vec2 bx = fbmLandLite(normalize(spN + east * eps), uDetailLod);
+    vec2 by = fbmLandLite(normalize(spN + north * eps), uDetailLod);
+    float biomeGain = (reg == 6) ? 0.52 : (reg == 2 ? 1.30 : 1.0);
+    float microGain = isLand
+      ? (0.00050 + 0.0022 * uDetailLod + 0.0021 * uCloseBoost) * biomeGain * (0.48 + 0.30 * nearK + 0.72 * clamp(zEff / 1500.0, 0.0, 1.0) + 0.65 * smoothstep(4.5, 16.0, slopeDeg))
+      : (0.00016 + 0.00024 * uDetailLod) * smoothstep(550.0, 20.0, -zEff);
+    float dbx = ((bx.x - bL.x) * 0.45 + (bx.y - bL.y) * 0.55) / max(0.00012, eps);
+    float dby = ((by.x - bL.x) * 0.45 + (by.y - bL.y) * 0.55) / max(0.00012, eps);
+    mgx = clamp(dbx * microGain, -1.15, 1.15);
+    mgy = clamp(dby * microGain, -1.15, 1.15);
+  }
 
   float effSlopeTan = sqrt(gx * gx + gy * gy + 0.42 * (mgx * mgx + mgy * mgy));
   float effSlopeDeg = max(slopeDeg, degrees(atan(effSlopeTan)));
@@ -703,27 +748,31 @@ void main() {
   dbgV[1] = effSlopeDeg / 45.0; dbgV[2] = slopeDeg / 45.0; dbgV[3] = length(vec2(mgx, mgy));
 
   vec4 aux = texture(uTopoAuxTex, vec2(fract(vUV.x), clamp(vUV.y, 0.001, 0.999)));
-  float detFade;
-  vec4 det = detailCascade(vUV, detFade);
+  float detFade = 0.0;
+  vec4 det = vec4(0.5);
+  if (isLand && uDetailLod >= 0.14) det = detailCascade(vUV, detFade);
   float valleyAO = isLand
     ? mix(1.0, clamp(0.56 + 0.84 * aux.b, 0.58, 1.18), 0.46 + 0.54 * smoothstep(0.05, 0.55, uDetailLod + uCloseBoost * 0.5))
     : 1.0;
 
   valleyAO = mix(valleyAO, clamp(0.36 + 1.42 * aux.b, 0.38, 1.34), nearK * 0.72 * (isLand ? 1.0 : 0.0));
 
-  vec2 gUV = vUV * vec2(2.0, 1.0);
-  float fpDet = max(length(fwidth(gUV)), 1e-7);
-  float cDet = floor(clamp(-log2(fpDet) - 8.0, 0.0, 13.0));
-  vec2 dBase = gUV * exp2(cDet) + detailOff(cDet);
-  vec2 dMicro = gUV * exp2(min(cDet + 2.0, 13.0)) + detailOff(cDet + 2.0);
-  vec2 detC = texture(uDetailTex, dBase).rg * 0.55 + texture(uDetailTex, dMicro).rg * 0.45;
-  vec2 detX = texture(uDetailTex, dBase + vec2(0.0025, 0.0)).rg * 0.55 + texture(uDetailTex, dMicro + vec2(0.0030, 0.0)).rg * 0.45;
-  vec2 detY = texture(uDetailTex, dBase + vec2(0.0, 0.0025)).rg * 0.55 + texture(uDetailTex, dMicro + vec2(0.0, 0.0030)).rg * 0.45;
-  float hDetC = detC.r * 0.74 + detC.g * 0.26;
-  float hDetX = detX.r * 0.74 + detX.g * 0.26;
-  float hDetY = detY.r * 0.74 + detY.g * 0.26;
-  float bDx = clamp((hDetX - hDetC) * 6.8, -0.90, 0.90);
-  float bDy = clamp((hDetY - hDetC) * 6.8, -0.90, 0.90);
+  float bDx = 0.0;
+  float bDy = 0.0;
+  if (isLand && detFade > 0.02) {
+    vec2 gUV = vUV * vec2(2.0, 1.0);
+    float fpDet = max(length(fwidth(gUV)), 1e-7);
+    float cDet = floor(clamp(-log2(fpDet) - 8.0, 0.0, 13.0));
+    vec2 dBase = gUV * exp2(cDet) + detailOff(cDet);
+    vec2 detC = texture(uDetailTex, dBase).rg;
+    vec2 detX = texture(uDetailTex, dBase + vec2(0.0025, 0.0)).rg;
+    vec2 detY = texture(uDetailTex, dBase + vec2(0.0, 0.0025)).rg;
+    float hDetC = detC.r * 0.74 + detC.g * 0.26;
+    float hDetX = detX.r * 0.74 + detX.g * 0.26;
+    float hDetY = detY.r * 0.74 + detY.g * 0.26;
+    bDx = clamp((hDetX - hDetC) * 6.8, -0.90, 0.90);
+    bDy = clamp((hDetY - hDetC) * 6.8, -0.90, 0.90);
+  }
   float bumpW = detFade * (isLand ? (0.28 + 0.62 * smoothstep(1.5, 14.0, slopeDeg)) : 0.0);
   vec2 sobelAux = (aux.rg - 0.5) * 2.0 * (0.62 * farK * (isLand ? 1.0 : 0.0));
   float normBoost = max(4.8, uRelief * 0.76) * (1.0 + 1.15 * uDetailLod + 0.96 * uCloseBoost) * (1.0 + 0.45 * smoothstep(0.30, 0.78, uDetailLod));
@@ -751,14 +800,19 @@ void main() {
   float brushFine = vnoise3(spN * 320.0 + vec3(brushCoarse * 1.8));
   float brushBand = floor(clamp(brushCoarse * 0.65 + brushFine * 0.35, 0.0, 0.999) * 5.0) / 4.0;
 
-  vec2 jOff = vec2(vnoise3(spN * 58.0) - 0.5, vnoise3(spN * 58.0 + 4.3) - 0.5) * 0.0022;
-  int rC = reg;
-  int r1 = sampleRegion(vUV + vec2( 0.0024, 0.0) + jOff);
-  int r2 = sampleRegion(vUV + vec2(-0.0024, 0.0) + jOff);
-  int r3 = sampleRegion(vUV + vec2(0.0,  0.0044) + jOff);
-  int r4 = sampleRegion(vUV + vec2(0.0, -0.0044) + jOff);
-  float wDesert = (float(rC==6) + float(r1==6) + float(r2==6) + float(r3==6) + float(r4==6)) * 0.2;
-  float wVolc   = (float(rC==2) + float(r1==2) + float(r2==2) + float(r3==2) + float(r4==2)) * 0.2;
+  vec2 jOff = vec2(0.0);
+  float wDesert = float(reg == 6);
+  float wVolc = float(reg == 2);
+  if (uSimBiome <= 0.5 && farK <= 0.80) {
+    jOff = vec2(vnoise3(spN * 58.0) - 0.5, vnoise3(spN * 58.0 + 4.3) - 0.5) * 0.0022;
+    int rC = reg;
+    int r1 = sampleRegion(vUV + vec2( 0.0024, 0.0) + jOff);
+    int r2 = sampleRegion(vUV + vec2(-0.0024, 0.0) + jOff);
+    int r3 = sampleRegion(vUV + vec2(0.0,  0.0044) + jOff);
+    int r4 = sampleRegion(vUV + vec2(0.0, -0.0044) + jOff);
+    wDesert = (float(rC==6) + float(r1==6) + float(r2==6) + float(r3==6) + float(r4==6)) * 0.2;
+    wVolc   = (float(rC==2) + float(r1==2) + float(r2==2) + float(r3==2) + float(r4==2)) * 0.2;
+  }
   wDesert = mix(wDesert, meta.b, uSimBiome);
   dbgV[10] = wDesert;
   float marb = vnoise3(spN * 18.0) * 0.55 + vnoise3(spN * 54.0 + vec3(3.2, 1.7, 5.4)) * 0.45;
@@ -859,12 +913,13 @@ void main() {
       }
       // Yöresine göre tarım alanı (delta, taşkın ovası, verimli akarsu kenarı — ağaçsız ekili parseller)
       float riverFertile = smoothstep(0.03, 0.24, riverStr);
-      if (uDetailLod > 0.20) {
-        float valleyCropMask = riverFertile * (1.0 - smoothstep(2.5, 9.0, slopeDeg)) * (1.0 - smoothstep(0.10, 0.36, forestCov)) * (1.0 - wVolc);
+      if (uDetailLod > 0.18) {
+        float lowPlainCrop = (1.0 - smoothstep(140.0, 420.0, zEff)) * smoothstep(2.0, 24.0, zEff) * (1.0 - wDesert * 0.85);
+        float valleyCropMask = max(riverFertile, lowPlainCrop * 0.55) * (1.0 - smoothstep(2.5, 9.0, slopeDeg)) * (1.0 - smoothstep(0.10, 0.36, forestCov)) * (1.0 - wVolc);
         vec3 valleyTint = (reg == 3)
           ? vec3(0.32, 0.50, 0.20)
           : ((reg == 1 || reg == 5) ? vec3(0.56, 0.54, 0.24) : ((reg == 4 || reg == 6) ? vec3(0.42, 0.48, 0.21) : vec3(0.40, 0.47, 0.25)));
-        col = mix(col, valleyTint, valleyCropMask * smoothstep(0.20, 0.55, uDetailLod) * 0.28);
+        col = mix(col, valleyTint, valleyCropMask * smoothstep(0.18, 0.50, uDetailLod) * 0.34);
       }
       if (nearK > 0.02) {
         float basinPlain = smoothstep(0.42, 0.72, vnoise3(spN * 42.0 + 2.0));
@@ -1120,9 +1175,9 @@ void main() {
     }
   }
 
-  float shadow = calcShadow(vUV, z, spN, east, north, cosLat);
-  float cloudSh = sampleCloudShadow(spN) * (1.0 - 0.34 * (uShowEvents > 0.5 ? evShadow(spN) : 0.0));
   float ndotl = max(dot(N, uSunDir), 0.0);
+  float shadow = (uProjMix > 0.5 || ndotl < 0.01) ? 1.0 : calcShadow(vUV, z, spN, east, north, cosLat);
+  float cloudSh = sampleCloudShadow(spN) * (1.0 - 0.34 * (uShowEvents > 0.5 ? evShadow(spN) : 0.0));
 
   vec3 lit;
   if (uMode < 0.5) {
@@ -1384,28 +1439,33 @@ void main() {
 
   float depthM = -bedEff;
   vec3 baseN = normalize(mix(spN, vec3(0.0, 0.0, 1.0), uProjMix));
+  float farK = 1.0 - smoothstep(0.10, 0.42, uDetailLod);
   vec3 upAxis = abs(spN.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
   vec3 east = normalize(cross(upAxis, spN));
   vec3 north = cross(spN, east);
 
   // Rüzgara göre akan anizotropik Akdeniz dalga normalleri
-  vec2 wFlow = uUseSimAtmo > 0.5
-    ? (texture(uWindTex, vec2(fract(vUV.x), clamp(vUV.y, 0.002, 0.998))).rg - 0.5) * 1.4
-    : vec2(0.18, 0.05);
-  vec3 wDr1 = vec3(wFlow.x * 0.45 + 0.36, wFlow.y * 0.35 - 0.24, 0.18) * uTime;
-  float wE = (vnoise3(spN * 64.0 + wDr1) - 0.5) * (0.028 + 0.036 * uDetailLod);
-  float wN = (vnoise3(spN * 64.0 + vec3(5.3, 2.1, 0.7) - wDr1 * 0.85) - 0.5) * (0.028 + 0.036 * uDetailLod);
-  if (uDetailLod > 0.22) {
-    float mLod = smoothstep(0.22, 0.65, uDetailLod);
-    wE += (vnoise3(spN * 220.0 + vec3(uTime * (0.65 + wFlow.x), 0.0, -uTime * 0.48)) - 0.5) * 0.048 * mLod;
-    wN += (vnoise3(spN * 220.0 + vec3(7.1, uTime * (0.55 + wFlow.y), uTime * 0.42)) - 0.5) * 0.048 * mLod;
-  }
-  if (uDetailLod > 0.40) {
-    float fLod = smoothstep(0.40, 0.90, uDetailLod);
-    wE += (vnoise3(spN * 780.0 - vec3(uTime * 0.9, uTime * 0.7, 0.0)) - 0.5) * 0.046 * fLod;
-    wN += (vnoise3(spN * 780.0 + vec3(3.7, -uTime * 0.8, uTime * 0.6)) - 0.5) * 0.046 * fLod;
-    wE += (vnoise3(spN * 1850.0 + vec3(uTime * 1.1, 0.0, -uTime * 0.9)) - 0.5) * 0.032 * fLod;
-    wN += (vnoise3(spN * 1850.0 + vec3(2.9, -uTime * 1.0, uTime * 0.8)) - 0.5) * 0.032 * fLod;
+  float wE = 0.0;
+  float wN = 0.0;
+  if (farK <= 0.88) {
+    vec2 wFlow = uUseSimAtmo > 0.5
+      ? (texture(uWindTex, vec2(fract(vUV.x), clamp(vUV.y, 0.002, 0.998))).rg - 0.5) * 1.4
+      : vec2(0.18, 0.05);
+    vec3 wDr1 = vec3(wFlow.x * 0.45 + 0.36, wFlow.y * 0.35 - 0.24, 0.18) * uTime;
+    wE = (vnoise3(spN * 64.0 + wDr1) - 0.5) * (0.028 + 0.036 * uDetailLod);
+    wN = (vnoise3(spN * 64.0 + vec3(5.3, 2.1, 0.7) - wDr1 * 0.85) - 0.5) * (0.028 + 0.036 * uDetailLod);
+    if (uDetailLod > 0.22) {
+      float mLod = smoothstep(0.22, 0.65, uDetailLod);
+      wE += (vnoise3(spN * 220.0 + vec3(uTime * (0.65 + wFlow.x), 0.0, -uTime * 0.48)) - 0.5) * 0.048 * mLod;
+      wN += (vnoise3(spN * 220.0 + vec3(7.1, uTime * (0.55 + wFlow.y), uTime * 0.42)) - 0.5) * 0.048 * mLod;
+    }
+    if (uDetailLod > 0.40) {
+      float fLod = smoothstep(0.40, 0.90, uDetailLod);
+      wE += (vnoise3(spN * 780.0 - vec3(uTime * 0.9, uTime * 0.7, 0.0)) - 0.5) * 0.046 * fLod;
+      wN += (vnoise3(spN * 780.0 + vec3(3.7, -uTime * 0.8, uTime * 0.6)) - 0.5) * 0.046 * fLod;
+      wE += (vnoise3(spN * 1850.0 + vec3(uTime * 1.1, 0.0, -uTime * 0.9)) - 0.5) * 0.032 * fLod;
+      wN += (vnoise3(spN * 1850.0 + vec3(2.9, -uTime * 1.0, uTime * 0.8)) - 0.5) * 0.032 * fLod;
+    }
   }
   vec3 waveN = normalize(baseN + east * wE + north * wN);
 
@@ -1440,13 +1500,15 @@ void main() {
   waterCol = mix(waterCol, shallowCol, shallowT);
 
   // Boyalı fırça dalga şeritleri
-  float strokePat = vnoise3(spN * mix(90.0, 420.0, uDetailLod) + vec3(uTime * 0.25, 0.0, -uTime * 0.18));
-  float strokeBand = floor(strokePat * 4.0) / 3.0;
-  float strokeLong = vnoise3(spN * mix(60.0, 260.0, uDetailLod) * vec3(1.0, 2.6, 1.0) + vec3(uTime * 0.12, 0.0, uTime * 0.08));
-  waterCol *= (0.90 + 0.10 * strokeBand + 0.16 * (strokeLong - 0.5) * (0.4 + 0.6 * uDetailLod));
+  if (farK <= 0.88) {
+    float strokePat = vnoise3(spN * mix(90.0, 420.0, uDetailLod) + vec3(uTime * 0.25, 0.0, -uTime * 0.18));
+    float strokeBand = floor(strokePat * 4.0) / 3.0;
+    float strokeLong = vnoise3(spN * mix(60.0, 260.0, uDetailLod) * vec3(1.0, 2.6, 1.0) + vec3(uTime * 0.12, 0.0, uTime * 0.08));
+    waterCol *= (0.90 + 0.10 * strokeBand + 0.16 * (strokeLong - 0.5) * (0.4 + 0.6 * uDetailLod));
+  }
   // uzun hafif kavisli fırça darbesi şeritleri (doğu-batı uzamış, kıvrık); yakında belirgin, uzakta sakin
   float strokeM = 0.5;
-  if (nearAmp > 0.03) { // uzakta üç gürültüyü atla
+  if (nearAmp > 0.08) { // uzakta üç gürültüyü atla
     float strokeF = mix(3000.0, 55000.0, smoothstep(0.2, 0.9, uDetailLod));
     vec2 stUV = vec2(vUV.x * 0.16, vUV.y) * strokeF;
     float stWarp = vnoise3(vec3(stUV * vec2(0.5, 0.9), uTime * 0.04)) * 2.4;
@@ -1511,34 +1573,40 @@ void main() {
     waterCol += flashLight;
 
     // Çift kayan turkuaz sualtı kostikleri (sığ suda + kıyı şelfinde)
-    vec2 cg = vUV * vec2(2.0, 1.0);
-    float cx = clamp(-log2(max(length(fwidth(cg)), 1e-7)) - 8.0, 0.0, 13.0);
-    float cs = exp2(floor(cx) + 0.0);
-    float ca1 = texture(uDetailTex, cg * cs * 0.5 + vec2(uTime * 0.012, uTime * 0.007)).a;
-    float ca2 = texture(uDetailTex, cg * cs * 0.71 + vec2(0.31 - uTime * 0.009, 0.57 + uTime * 0.011)).a;
-    float caustic = clamp(ca1 * ca2 * 2.8, 0.0, 1.0) * smoothstep(0.3, 2.5, cx);
-    float shelf = max(exp(-depthM / 220.0), auxShelf * 0.70);
-    waterCol += vec3(0.40, 0.90, 0.82) * caustic * shelf * dayMask * (0.35 + 0.65 * max(ndotl, 0.25)) * mix(0.62, 0.52, nearAmp) * cloudSh;
+    if (uDetailLod >= 0.18 && depthM <= 320.0) {
+      vec2 cg = vUV * vec2(2.0, 1.0);
+      float cx = clamp(-log2(max(length(fwidth(cg)), 1e-7)) - 8.0, 0.0, 13.0);
+      float cs = exp2(floor(cx) + 0.0);
+      float ca1 = texture(uDetailTex, cg * cs * 0.5 + vec2(uTime * 0.012, uTime * 0.007)).a;
+      float ca2 = texture(uDetailTex, cg * cs * 0.71 + vec2(0.31 - uTime * 0.009, 0.57 + uTime * 0.011)).a;
+      float caustic = clamp(ca1 * ca2 * 2.8, 0.0, 1.0) * smoothstep(0.3, 2.5, cx);
+      float shelf = max(exp(-depthM / 220.0), auxShelf * 0.70);
+      waterCol += vec3(0.40, 0.90, 0.82) * caustic * shelf * dayMask * (0.35 + 0.65 * max(ndotl, 0.25)) * mix(0.62, 0.52, nearAmp) * cloudSh;
+    }
     waterCol = mix(waterCol, mix(vec3(0.36, 0.74, 0.90), vec3(0.18, 0.36, 0.48), nearAmp) * (0.14 + 0.86 * dayMask), fresnel * mix(0.40, 0.32, nearAmp));
 
     // Boyalı kremsi kıyı köpüğü (kıyı eğimine ve piksel ayak izine uyumlu dantel sörf)
-    float surfScale = mix(0.46, 0.94, uDetailLod);
-    float foamPat = depthM < 420.0 ? vnoise3(spN * mix(280.0, 1200.0, uCloseBoost)) : 0.5;
-    float foamNoise = 0.58 + 0.42 * sin(uTime * 2.2 + foamPat * 6.283);
-    float steepW = smoothstep(0.06, 0.32, length(vec2(dFdx(depthM), dFdy(depthM))) / pxM) * nearAmp;
-    float foamW = max(mix(90.0, 22.0, cbW), pxM * 0.028) * (1.0 + 0.8 * steepW);
-    float edgeT = 1.0 - smoothstep(0.0, foamW, depthM);
-    float brkN = depthM < 420.0 ? vnoise3(spN * mix(280.0, 2200.0, uCloseBoost) + vec3(0.0, 0.0, uTime * 0.30)) : 0.5;
-    float swell = 0.5 + 0.5 * sin(depthM / max(foamW * 0.45, 1.0) * 3.1416 - uTime * 1.3 + brkN * 6.0);
-    float coastFoam = edgeT * mix(0.65 + 0.35 * foamNoise, smoothstep(0.42, 0.66, brkN * 0.55 + swell * 0.55 + steepW * 0.20), nearAmp) * max(surfScale, 0.85);
-    waterCol = mix(waterCol, vec3(0.24, 0.72, 0.68), (1.0 - smoothstep(0.0, max(90.0, foamW * 2.2), depthM)) * (0.35 + 0.65 * steepW));
-    // Katmanlı krem köpük bantları: kıyı rafı boyunca iki dalga sırası
-    float bandPhase = depthM / max(45.0, foamW * 1.4) - uTime * 0.22;
-    float swash = pow(0.5 + 0.5 * sin(bandPhase * 6.2831 + foamPat * 3.5), 3.2);
-    float shelfFoam = (1.0 - smoothstep(foamW * 0.5, foamW * 3.2, depthM)) * swash * 0.48 * surfScale * smoothstep(0.32, 0.60, aux.a);
-    coastFoam = max(coastFoam, shelfFoam);
-    float foam = clamp(max(coastFoam, extraFoam), 0.0, 1.0);
-    waterCol = mix(waterCol, vec3(0.94, 0.97, 0.95) * (0.20 + 0.80 * dayMask), foam * mix(0.82, 0.90, nearAmp));
+    float foam = clamp(extraFoam, 0.0, 1.0);
+    vec2 gDepth = vec2(dFdx(depthM), dFdy(depthM));
+    if (depthM <= 380.0 && farK <= 0.88) {
+      float surfScale = mix(0.46, 0.94, uDetailLod);
+      float foamPat = vnoise3(spN * mix(280.0, 1200.0, uCloseBoost));
+      float foamNoise = 0.58 + 0.42 * sin(uTime * 2.2 + foamPat * 6.283);
+      float steepW = smoothstep(0.06, 0.32, length(gDepth) / pxM) * nearAmp;
+      float foamW = max(mix(90.0, 22.0, cbW), pxM * 0.028) * (1.0 + 0.8 * steepW);
+      float edgeT = 1.0 - smoothstep(0.0, foamW, depthM);
+      float brkN = vnoise3(spN * mix(280.0, 2200.0, uCloseBoost) + vec3(0.0, 0.0, uTime * 0.30));
+      float swell = 0.5 + 0.5 * sin(depthM / max(foamW * 0.45, 1.0) * 3.1416 - uTime * 1.3 + brkN * 6.0);
+      float coastFoam = edgeT * mix(0.65 + 0.35 * foamNoise, smoothstep(0.42, 0.66, brkN * 0.55 + swell * 0.55 + steepW * 0.20), nearAmp) * max(surfScale, 0.85);
+      waterCol = mix(waterCol, vec3(0.24, 0.72, 0.68), (1.0 - smoothstep(0.0, max(90.0, foamW * 2.2), depthM)) * (0.35 + 0.65 * steepW));
+      // Katmanlı krem köpük bantları: kıyı rafı boyunca iki dalga sırası
+      float bandPhase = depthM / max(45.0, foamW * 1.4) - uTime * 0.22;
+      float swash = pow(0.5 + 0.5 * sin(bandPhase * 6.2831 + foamPat * 3.5), 3.2);
+      float shelfFoam = (1.0 - smoothstep(foamW * 0.5, foamW * 3.2, depthM)) * swash * 0.48 * surfScale * smoothstep(0.32, 0.60, aux.a);
+      coastFoam = max(coastFoam, shelfFoam);
+      foam = clamp(max(coastFoam, extraFoam), 0.0, 1.0);
+      waterCol = mix(waterCol, vec3(0.94, 0.97, 0.95) * (0.20 + 0.80 * dayMask), foam * mix(0.82, 0.90, nearAmp));
+    }
 
     if (uProjMix < 0.5) {
       float hazeFade = (1.0 - uProjMix * 2.0) * (1.0 - smoothstep(0.18, 0.74, uDetailLod));
@@ -1552,7 +1620,6 @@ void main() {
     }
 
     // Uzak mod: mücevher tonlu derin safir-turkuaz okyanus, bulut gölgesi ve parıltı
-    float farK = 1.0 - smoothstep(0.10, 0.42, uDetailLod);
     if (farK > 0.001) {
       float dt = clamp(depthM / 5200.0, 0.0, 1.0);
       vec3 shelfC = vec3(0.24, 0.74, 0.72);
