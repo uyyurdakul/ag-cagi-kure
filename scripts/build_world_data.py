@@ -49,7 +49,7 @@ COUNTRY_META = {
     "umayri":  {"code": 3, "name": "UMAYRİ",  "people": "Umaylar", "energy": "Akarsu & Delta", "color": "#45b884", "zoomDist": 2.20},
     "burkudor":{"code": 4, "name": "BURKUDOR","people": "Burkular","energy": "Yer Isısı & Geçit","color": "#d9a03b","zoomDist": 2.15},
     "edilva":  {"code": 5, "name": "EDİLVA",  "people": "Ediller", "energy": "Nehir & Rüzgâr", "color": "#c9b449", "zoomDist": 2.20},
-    "k4":      {"code": 6, "name": "K4 · ÇÖL","people": "Kalibrasyon Ustaları","energy": "Güneş","color": "#c97c46", "zoomDist": 2.25},
+    "k4":      {"code": 6, "name": "KAMİ ÇÖLÜ","people": "Kalibrasyon Ustaları","energy": "Güneş","color": "#c97c46", "zoomDist": 2.25},
     "k1":      {"code": 7, "name": "K1 · KUZEY","people": "Kuzey Yaylası","energy": "Akarsu & Rüzgâr","color": "#7fb8d9","zoomDist": 2.10},
 }
 
