@@ -170,6 +170,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     };
   }
 
+  // Mobil cihaz ve dokunmatik algılama (iPhone / Android GPU & ekran uyumu)
+  const isMobile = (typeof window !== 'undefined') && (
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+  );
+
   const viewState = {
     projTarget: 0,
     projMix: 0,
@@ -214,7 +220,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let diagArr = null;
   let regionByCode = [];
   // Örneklemeli orman: yalnız yakın yamada, dünyaya sabitlenmiş hücre ızgarasından (meta.g yoğunluğu)
-  const TREE_N = 120, TREE_MAX = 22000;
+  const TREE_N = isMobile ? 76 : 120, TREE_MAX = isMobile ? 6000 : 22000;
   let treeProg, treeVao, treeBuf, treeCount = 0, treeKey = '';
   const treeData = new Float32Array(TREE_MAX * 4);
   function hash2i(i, j, k) {
@@ -1246,7 +1252,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   let renderScale = 1;
   function resize() {
     if (exporting) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.0) * renderScale;
+    const maxDpr = isMobile ? 1.25 : 2.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr) * renderScale;
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1303,11 +1310,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     // Hareket sırasında ağır karelerde çözünürlüğü geçici düşür, duruncu tam çözünürlük
     if (lastDrawT) emaDt = emaDt * 0.9 + Math.min(200, now - lastDrawT) * 0.1;
     lastDrawT = now;
-    // Uyarlamalı çözünürlük: kare süresi hedefin (~30 ms) üstündeyse iç çözünürlük 0,72'ye kadar düşer; hızlı donanımda 1'de kalır
+    // Uyarlamalı çözünürlük: mobilde taban 0,60; masaüstünde 0,72; durunca tam çözünürlük
+    const minScale = isMobile ? 0.60 : 0.72;
     if (window.__fullRes) renderScale = 1;
     else if (now - lastMoveT < 1600 && now - lastScaleT > 350) {
       lastScaleT = now;
-      const want = Math.max(0.72, Math.min(1, renderScale * Math.sqrt(26 / Math.max(8, emaDt))));
+      const want = Math.max(minScale, Math.min(1, renderScale * Math.sqrt(26 / Math.max(8, emaDt))));
       renderScale += Math.max(-0.12, Math.min(0.06, want - renderScale));
       renderScale = Math.round(renderScale * 100) / 100;
     } else if (now - lastMoveT >= 1600) renderScale = 1; // durunca tam çözünürlük
@@ -1673,10 +1681,42 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
 
   let dragging = false, dragMode = null, dragMoveId = null, dragMoved = false;
   let lastPx = 0, lastPy = 0, downPx = 0, downPy = 0;
+  const activePointers = new Map();
+  let pinchActive = false, prevPinchDist = 0, prevPinchAngle = 0, prevPinchMidX = 0, prevPinchMidY = 0;
+  let lastTapT = 0, lastTapX = 0, lastTapY = 0;
+
+  function twoFingerMetrics() {
+    const it = activePointers.values();
+    const a = it.next().value, b = it.next().value;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return {
+      dist: Math.hypot(dx, dy) || 1,
+      angle: Math.atan2(dy, dx),
+      midX: (a.x + b.x) * 0.5,
+      midY: (a.y + b.y) * 0.5
+    };
+  }
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    if (activePointers.size >= 2) {
+      pinchActive = true;
+      dragging = false;
+      dragMoved = true;
+      dragMoveId = null;
+      panVelLat = panVelLon = 0;
+      viewState.flyAnim = null;
+      const m = twoFingerMetrics();
+      prevPinchDist = m.dist;
+      prevPinchAngle = m.angle;
+      prevPinchMidX = m.midX;
+      prevPinchMidY = m.midY;
+      return;
+    }
+    if (pinchActive) return;
     lastPx = downPx = e.clientX;
     lastPy = downPy = e.clientY;
     dragging = true;
@@ -1684,12 +1724,48 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     panVelLat = panVelLon = 0;
     viewState.flyAnim = null;
     dragMode = (e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey) ? 'orbit' : 'pan';
-    canvas.setPointerCapture(e.pointerId);
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointers.size >= 2) {
+      pinchActive = true;
+      const m = twoFingerMetrics();
+      const factor = Math.max(0.75, Math.min(1.33, prevPinchDist / Math.max(m.dist, 1)));
+      if (viewState.projTarget === 0) {
+        viewState.range = Math.max(0.010, Math.min(3.2, viewState.range * factor));
+        let dAng = m.angle - prevPinchAngle;
+        while (dAng > Math.PI) dAng -= Math.PI * 2;
+        while (dAng < -Math.PI) dAng += Math.PI * 2;
+        viewState.heading = (viewState.heading + dAng) % (Math.PI * 2);
+        const dMidY = m.midY - prevPinchMidY;
+        viewState.tilt = Math.max(0, Math.min(1.22, viewState.tilt - dMidY * 0.0055));
+      } else {
+        const rect = canvas.getBoundingClientRect();
+        const aspect = (rect.width || 1) / Math.max(rect.height || 1, 1);
+        const nx = ((m.midX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+        const ny = 1 - ((m.midY - rect.top) / Math.max(rect.height, 1)) * 2;
+        const wx = viewState.flatX + nx * viewState.flatHalfH * aspect;
+        const wy = viewState.flatY + ny * viewState.flatHalfH;
+        viewState.flatHalfH = Math.max(0.025, Math.min(flatFitH() * 1.04, viewState.flatHalfH * factor));
+        const dMidX = m.midX - prevPinchMidX;
+        const dMidY = m.midY - prevPinchMidY;
+        const worldPerPx = (2 * viewState.flatHalfH) / Math.max(canvas.clientHeight, 1);
+        viewState.flatX = Math.max(-Math.PI, Math.min(Math.PI, wx - nx * viewState.flatHalfH * aspect - dMidX * worldPerPx));
+        viewState.flatY = Math.max(-FLAT_YMAX, Math.min(FLAT_YMAX, wy - ny * viewState.flatHalfH + dMidY * worldPerPx));
+      }
+      prevPinchDist = m.dist;
+      prevPinchAngle = m.angle;
+      prevPinchMidX = m.midX;
+      prevPinchMidY = m.midY;
+      return;
+    }
+    if (pinchActive) return;
+
     const dx = e.clientX - lastPx, dy = e.clientY - lastPy;
-    if (dragging && Math.hypot(e.clientX - downPx, e.clientY - downPy) > 3) dragMoved = true;
+    if (dragging && Math.hypot(e.clientX - downPx, e.clientY - downPy) > (e.pointerType === 'touch' ? 6 : 3)) dragMoved = true;
 
     if (dragMoveId) {
       const hit = screenToLatLon(e.clientX, e.clientY);
@@ -1733,14 +1809,31 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         viewState.flatX = Math.max(-Math.PI, Math.min(Math.PI, viewState.flatX - dx * worldPerPx));
         viewState.flatY = Math.max(-FLAT_YMAX, Math.min(FLAT_YMAX, viewState.flatY + dy * worldPerPx));
       }
-    } else {
+    } else if (e.pointerType !== 'touch') {
       const hit = screenToLatLon(e.clientX, e.clientY);
       onCursor(hit ? sampleDataAt(hit.lat, hit.lon) : null);
     }
     lastPx = e.clientX; lastPy = e.clientY;
   });
 
+  function clearPointer(e) {
+    activePointers.delete(e.pointerId);
+    if (pinchActive) {
+      if (activePointers.size === 0) pinchActive = false;
+      dragging = false;
+      dragMode = null;
+      return true;
+    }
+    return false;
+  }
+
+  canvas.addEventListener('pointercancel', (e) => {
+    clearPointer(e);
+    dragMoveId = null;
+  });
+
   canvas.addEventListener('pointerup', (e) => {
+    if (clearPointer(e)) return;
     if (dragMoveId) { dragMoveId = null; dragMode = null; dragging = false; overlayDirty = true; return; }
     const wasDrag = dragMoved || dragMode === 'orbit';
     dragMode = null;
@@ -1754,6 +1847,18 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     }
     const d = sampleDataAt(hit.lat, hit.lon);
     if (!d) return;
+
+    if (e.pointerType === 'touch' && viewState.tool === 'orbit') {
+      const nowT = performance.now();
+      if (nowT - lastTapT < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 36) {
+        lastTapT = 0;
+        if (viewState.projTarget === 0) flyTo(hit.lat, hit.lon, 1.0 + Math.max(0.014, viewState.range * 0.42));
+        else flyTo(hit.lat, hit.lon, 2.0, Math.max(0.03, viewState.flatHalfH * 0.45));
+        return;
+      }
+      lastTapT = nowT; lastTapX = e.clientX; lastTapY = e.clientY;
+      onCursor(d);
+    }
 
     if (viewState.tool === 'tower') {
       if (d.elevM < -5 && d.regionCode === 0) { onToast('Kule yalnızca kara parçasına konabilir'); return; }
@@ -1894,6 +1999,10 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
   // Düz harita PNG: 4096x2160, 300 dpi, ekran boyutundan bağımsız, sabit ışık (gece-gündüz yok), metin etiketi yok
   async function exportFlatPng() {
     if (exporting || !WORLD || !elevTex) return null;
+    if (gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) < FLAT_W) {
+      onToast('Bu cihaz 4096×2160 dışa aktarmayı desteklemiyor');
+      return null;
+    }
     const keep = { ...viewState };
     const cw0 = canvas.width, ch0 = canvas.height;
     // Ekran ağlarından ~3 kat sık ağ: kıyı/basamak 16 px bloklarına dönmesin
@@ -2032,13 +2141,13 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     gl.bindVertexArray(null);
 
     emptyVao = gl.createVertexArray();
-    terrainLo = buildUvGridMesh(terrainProg, 256, 128);
-    terrainMid = buildUvGridMesh(terrainProg, 384, 192);
-    terrainPatch = buildUvGridMesh(terrainProg, 256, 256);
-    waterLo = buildUvGridMesh(waterProg, 192, 96);
-    waterMid = buildUvGridMesh(waterProg, 256, 128);
-    waterHi = buildUvGridMesh(waterProg, 512, 256);
-    cloudMesh = buildUvGridMesh(cloudProg, 128, 64);
+    terrainLo = buildUvGridMesh(terrainProg, isMobile ? 160 : 256, isMobile ? 80 : 128);
+    terrainMid = buildUvGridMesh(terrainProg, isMobile ? 240 : 384, isMobile ? 120 : 192);
+    terrainPatch = buildUvGridMesh(terrainProg, isMobile ? 144 : 256, isMobile ? 144 : 256);
+    waterLo = buildUvGridMesh(waterProg, isMobile ? 128 : 192, isMobile ? 64 : 96);
+    waterMid = buildUvGridMesh(waterProg, isMobile ? 160 : 256, isMobile ? 80 : 128);
+    waterHi = buildUvGridMesh(waterProg, isMobile ? 256 : 512, isMobile ? 128 : 256);
+    cloudMesh = buildUvGridMesh(cloudProg, isMobile ? 96 : 128, isMobile ? 48 : 64);
     initSolidAndOverlay();
 
     atmoTex = makeDynamicTex(128, 64);
