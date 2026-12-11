@@ -18,4 +18,3 @@ Bu uygulama bütünüyle yerel bilgisayarda çalışır; Firebase veya başka bi
 ## Düz harita ve veri (v11)
 - Düz harita **Miller** silindirik izdüşümü, 4096×2160 (≈1,896:1); gece-gündüz kapalı, sabit KB ışık. `public/src/flatProj.js` tek sabit kaynağı; test: `node scripts/test_miller.mjs`.
 - **DIŞA AKTAR** (düz haritada, görünüm menüsü): 4096×2160 PNG, 300 dpi. Doğrulama: `py -3 scripts/dogrula_png.py dosya.png`.
-- Tektonik veri 4320×2160: `py -3 scripts/sim_tektonik_gezegen.py --width 4320 --height 2160` (çıktı `public/data/tectonic/`).
