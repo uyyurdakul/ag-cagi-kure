@@ -909,9 +909,6 @@ html:has(> head > meta[name="color-scheme"][content="light"]) .telemetry-footer 
   pointer-events: auto;
 }
 
-.app-shell:has(#sim-dock:not(.hidden)) .hud-legend {
-  margin-bottom: 44px;
-}
 
 .hud-legend {
   background: var(--surface);
@@ -1132,126 +1129,20 @@ html:has(> head > meta[name="color-scheme"][content="light"]) .tele-right {
 }
 
 /* Zaman Çarpanı ve Canlı Simülasyon Çubuğu */
-.sim-dock {
-  position: fixed;
-  left: 50%;
-  bottom: 42px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 12px 28px rgb(0 0 0 / 0.36);
-  z-index: 25;
-  white-space: nowrap;
-}
 
-.sim-play-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  font-size: 10px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
 
-.sim-play-btn:hover {
-  border-color: var(--text);
-}
 
-.sim-spd-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
 
-.sim-spd-btn {
-  height: 22px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-}
 
-.sim-spd-btn:hover {
-  color: var(--text);
-  border-color: var(--border);
-}
 
-.sim-spd-btn.active {
-  background: var(--active-bg);
-  color: var(--active-fg);
-}
 
-.sim-sep {
-  width: 1px;
-  height: 14px;
-  background: var(--border);
-  margin: 0 3px;
-}
 
-.sim-clock {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--cool);
-  padding: 0 4px;
-}
 
-.sim-t0-btn {
-  height: 22px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
 
-.sim-t0-btn:hover {
-  background: var(--active-bg);
-  color: var(--active-fg);
-  border-color: var(--active-bg);
-}
 
-.seed-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
-}
 
-.sim-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 10px;
-  font-size: 10px;
-  color: var(--cool);
-  padding: 6px 8px;
-  border: 1px solid var(--border-soft);
-  border-radius: 4px;
-}
 
 @media (max-width: 980px) {
-  .sim-clock {
-    display: none;
-  }
 }
 
 @media (max-width: 980px) {
@@ -1267,9 +1158,6 @@ html:has(> head > meta[name="color-scheme"][content="light"]) .tele-right {
   }
   .nav-counts,
   .tele-cue {
-    display: none;
-  }
-  .sim-clock {
     display: none;
   }
   .telemetry-footer {
@@ -1353,13 +1241,6 @@ html:has(> head > meta[name="color-scheme"][content="light"]) .tele-right {
     width: auto;
     max-height: 50dvh;
     overflow-y: auto;
-  }
-  .sim-dock {
-    bottom: calc(44px + env(safe-area-inset-bottom, 0px));
-    gap: 5px;
-    padding: 0 8px;
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
   }
   .telemetry-footer {
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
