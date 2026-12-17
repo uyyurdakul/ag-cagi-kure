@@ -11,7 +11,7 @@ while (-not (Test-Path $stop)) {
   "$(Get-Date -Format HH:mm:ss),$t,$cpu" | Add-Content $log
   if ([int]$t -ge $LIMIT) { $hits++ } else { $hits = 0 }
   if ($hits -ge 2) {
-    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'sim_iklim_asinma|sim_tektonik_gezegen' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'sim_iklim_asinma' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     "ALARM $(Get-Date -Format HH:mm:ss) gpu=$t C" | Set-Content (Join-Path $dir 'ALARM_sim.txt'); break
   }
   Start-Sleep -Seconds 5

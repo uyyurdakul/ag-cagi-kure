@@ -25,7 +25,7 @@
 
       <!-- Üst Buzlu Cam Navigasyon (Sol Marka ve Sağ Kontroller Sabit, Yalnız Orta Araçlar Katlanır) -->
       <header id="top-nav-bar" class="top-nav">
-        <div class="nav-brand">AĞ ÇAĞI <span class="nav-slash">/</span> <span id="nav-brand-mode">TEKTONİK</span></div>
+        <div class="nav-brand">AĞ ÇAĞI <span class="nav-slash">/</span> <span id="nav-brand-mode">G0</span></div>
 
         <div id="nav-tools-wrap" class="nav-tools-wrap tools-collapsed">
           <button id="btn-toggle-tools" class="tools-toggle-btn" type="button" aria-expanded="false" aria-controls="nav-tools-links" data-tip="Araçları Aç / Kapat" aria-label="Harita ve araç düğmelerini aç veya kapat">
@@ -44,22 +44,12 @@
               <button data-pop="harita" class="nav-tab" type="button" aria-expanded="false">HARİTA</button>
               <div data-popover="harita" class="mission-drawer hidden">
                 <div class="pop-group">
-                  <span class="pop-label">VERİ</span>
-                  <div class="chip-grid-3">
-                    <button data-dataset="tectonic" class="data-btn chip-btn" type="button">TEKTONİK</button>
-                    <button data-dataset="g0" class="data-btn chip-btn active" type="button">G0</button>
-                    <button data-dataset="g15" class="data-btn chip-btn" type="button">G1.5</button>
-                  </div>
-                </div>
-
-                <div class="pop-group">
                   <span class="pop-label">YÜZEY KİPİ</span>
                   <div class="chip-grid-3">
                     <button data-mode="0" class="mode-btn chip-btn active" type="button">MAKET</button>
                     <button data-mode="1" class="mode-btn chip-btn" type="button">KOT</button>
                     <button data-mode="2" class="mode-btn chip-btn" type="button">EĞİM</button>
-                    <button data-mode="3" class="mode-btn chip-btn" type="button">TEKTONİK</button>
-                    <button data-mode="4" class="mode-btn chip-btn" type="button">İKLİM</button>
+                    <button data-mode="3" class="mode-btn chip-btn" type="button">ÜLKE</button>
                   </div>
                 </div>
 
@@ -98,47 +88,6 @@
                   </div>
                 </div>
                 <p class="tool-hint">Sol sürükle: gez · Sağ / Shift sürükle: eğ ve döndür · Çift tık: yaklaş</p>
-              </div>
-            </div>
-
-            <!-- 1b: SİMÜLASYON -->
-            <div id="nav-item-sim" class="nav-item">
-              <button data-pop="sim" class="nav-tab" type="button" aria-expanded="false">SİMÜLASYON</button>
-              <div data-popover="sim" class="mission-drawer hidden">
-                <div class="pop-group">
-                  <span class="pop-label">TOHUM (SEED)</span>
-                  <div class="seed-row">
-                    <input id="inp-sim-seed" class="field-input mono" type="number" min="1" max="999999" value="42" />
-                    <button id="btn-sim-rand" class="chip-btn" type="button">RASTGELE</button>
-                  </div>
-                </div>
-
-                <div class="slider-row">
-                  <div class="slider-head"><span>LEVHA SAYISI</span><span id="val-sim-plates" class="mono">12</span></div>
-                  <input id="rng-sim-plates" type="range" min="8" max="16" step="1" value="12" />
-                </div>
-
-                <div class="slider-row">
-                  <div class="slider-head"><span>DENİZ SEVİYESİ</span><span id="val-sim-sea" class="mono">0 m</span></div>
-                  <input id="rng-sim-sea" type="range" min="-500" max="500" step="25" value="0" />
-                </div>
-
-                <div class="slider-row">
-                  <div class="slider-head"><span>EKSEN EĞİKLİĞİ</span><span id="val-sim-tilt" class="mono">23.4°</span></div>
-                  <input id="rng-sim-tilt" type="range" min="0" max="45" step="0.5" value="23.4" />
-                </div>
-
-                <div class="btn-row">
-                  <button id="btn-sim-start-t0" class="pill-btn primary" type="button">ANA KÜTLEDEN BAŞLAT (T=0)</button>
-                  <button id="btn-sim-refine" class="pill-btn" type="button">İNCE HİDROLOJİ (512×256)</button>
-                </div>
-
-                <button id="btn-sim-gh" class="pill-btn" type="button">GİTHUB SUNUCUSUNDA 4320×2160 ÜRET</button>
-
-                <div class="pop-group">
-                  <span class="pop-label">CANLI JEOFİZİK</span>
-                  <div id="sim-metrics" class="sim-metrics mono">—</div>
-                </div>
               </div>
             </div>
 
@@ -232,7 +181,7 @@
 
         <div class="nav-right">
             <div class="nav-item view-menu-item">
-              <button id="btn-view-menu" data-pop="view" class="view-menu-btn" type="button" aria-expanded="false" aria-label="Görüntü ve Tektonik Seçenekleri">
+              <button id="btn-view-menu" data-pop="view" class="view-menu-btn" type="button" aria-expanded="false" aria-label="Görüntü Seçenekleri">
                 <span id="lbl-active-view">3B KÜRE</span>
                 <svg class="view-chevron" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M2.5 4.5 6 8l3.5-3.5" />
@@ -266,14 +215,6 @@
                     <div class="slider-head"><span>MEVSİM (AY)</span><span id="val-flow-month" class="mono">Ocak</span></div>
                     <input id="rng-flow-month" type="range" min="0" max="11" step="1" value="0" aria-label="Rüzgâr ve akıntı ayı">
                   </div>
-                </div>
-                <div class="view-divider"></div>
-                <div class="pop-group">
-                  <span class="pop-label">ARAÇ PANELİ</span>
-                  <button id="btn-toggle-tectonic-ui" class="view-toggle-btn" type="button" aria-pressed="true">
-                    <span>TEKTONİK AYARLARI</span>
-                    <span id="lbl-tectonic-ui-state" class="mono view-state-pill">AÇIK</span>
-                  </button>
                 </div>
               </div>
             </div>
@@ -342,22 +283,6 @@
         </div>
         <svg id="sec-svg"></svg>
       </section>
-
-      <!-- Zaman Çarpanı ve Canlı Simülasyon Çubuğu -->
-      <div id="sim-dock" class="sim-dock" role="region" aria-label="Simülasyon zaman denetimi">
-        <button id="btn-sim-play" class="sim-play-btn" type="button" data-tip="Duraklat / Sürdür" aria-label="Simülasyonu duraklat veya sürdür">⏸</button>
-        <div class="sim-spd-group" role="group" aria-label="Hava ve Tektonik Hız Çarpanı">
-          <button data-smode="weather" data-smult="1" class="sim-spd-btn active" type="button">1×</button>
-          <button data-smode="weather" data-smult="10" class="sim-spd-btn" type="button">10×</button>
-          <button data-smode="weather" data-smult="100" class="sim-spd-btn" type="button">100×</button>
-          <span class="sim-sep"></span>
-          <button data-smode="geology" data-smult="1" class="sim-spd-btn" type="button">1 My/s</button>
-          <button data-smode="geology" data-smult="5" class="sim-spd-btn" type="button">5 My/s</button>
-          <button data-smode="geology" data-smult="15" class="sim-spd-btn" type="button">15 My/s</button>
-        </div>
-        <span id="sim-clock" class="sim-clock mono">T = 150.0 My · Gün 18</span>
-        <button id="btn-sim-t0" class="sim-t0-btn" type="button" data-tip="Tek Ana Kütleden Tektonik Evrimi Başlat">T=0 ANA KÜTLE</button>
-      </div>
 
       <!-- Alt Tam Genişlik Açık Telemetri Bandı -->
       <footer class="telemetry-footer">

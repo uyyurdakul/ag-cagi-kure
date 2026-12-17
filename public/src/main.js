@@ -136,10 +136,10 @@ function refreshLists() {
   if (WORLD) {
     const cl = $('country-list');
     cl.innerHTML = '';
-    if (viewer?.getDataset?.() === 'tectonic' || !(WORLD.countries || []).length) {
+    if (!(WORLD.countries || []).length) {
       const p = document.createElement('p');
       p.className = 'tool-hint';
-      p.textContent = 'Saf tektonik mod etkin — ana kütleden yeni kıtalar ve iklim netleşince ülkeleri bu dünyaya yerleştireceğiz.';
+      p.textContent = 'Bu dünyada henüz ülke tanımlı değil.';
       cl.appendChild(p);
     } else {
       for (const c of WORLD.countries) {
@@ -305,28 +305,10 @@ function updateLegend(mode) {
       <span class="legend-chip"><span class="legend-swatch" style="background:#c24038"></span>22°+</span>
     `;
   } else if (mode === 3) {
-    if (viewer?.getDataset?.() === 'tectonic') {
-      title.textContent = 'Tektonik';
-      body.innerHTML = `
-        <span class="legend-chip"><span class="legend-swatch" style="background:#f2a338"></span>Ayrılma / Sırt</span>
-        <span class="legend-chip"><span class="legend-swatch" style="background:#e03857"></span>Dalma / Çarpışma</span>
-        <span class="legend-chip"><span class="legend-swatch" style="background:#ff732e"></span>Volkanik Yay</span>
-      `;
-    } else {
-      title.textContent = 'Ülkeler';
-      body.innerHTML = (WORLD?.countries || []).map((c) =>
-        `<span class="legend-chip"><span class="legend-swatch" style="background:${c.color}"></span>${c.name}</span>`
-      ).join('');
-    }
-  } else {
-    title.textContent = 'İklim · Yağış & SST';
-    body.innerHTML = `
-      <span class="legend-chip"><span class="legend-swatch" style="background:#dbb370"></span>Kurak</span>
-      <span class="legend-chip"><span class="legend-swatch" style="background:#adc05c"></span>Step</span>
-      <span class="legend-chip"><span class="legend-swatch" style="background:#3d9e57"></span>Orman</span>
-      <span class="legend-chip"><span class="legend-swatch" style="background:#147a94"></span>Muson</span>
-      <span class="legend-chip"><span class="legend-swatch" style="background:#d6e8f5"></span>Kar/Buz</span>
-    `;
+    title.textContent = 'Ülkeler';
+    body.innerHTML = (WORLD?.countries || []).map((c) =>
+      `<span class="legend-chip"><span class="legend-swatch" style="background:${c.color}"></span>${c.name}</span>`
+    ).join('');
   }
 }
 
@@ -404,61 +386,9 @@ async function boot() {
       const svg = $('compass-svg');
       if (svg) svg.style.transform = `rotate(${(-headingDeg).toFixed(1)}deg)`;
     },
-    onSimUpdate: (st) => {
-      syncSimUI(st);
-    },
     onToast: showToast
   });
 
-  function seasonName(day) {
-    if (day < 80 || day >= 355) return 'Kış';
-    if (day < 172) return 'İlkbahar';
-    if (day < 264) return 'Yaz';
-    return 'Sonbahar';
-  }
-
-  let showTectonicUi = true;
-
-  function syncSimUI(st) {
-    if (!st) return;
-    const dock = $('sim-dock');
-    const navSim = $('nav-item-sim');
-    const isTect = viewer.getDataset() === 'tectonic';
-    const visTect = isTect && showTectonicUi;
-    if (dock) dock.classList.toggle('hidden', !visTect);
-    if (navSim) navSim.classList.toggle('hidden', !visTect);
-    const lblState = $('lbl-tectonic-ui-state');
-    if (lblState) lblState.textContent = showTectonicUi ? 'AÇIK' : 'KAPALI';
-    const btnTect = $('btn-toggle-tectonic-ui');
-    if (btnTect) btnTect.setAttribute('aria-pressed', String(showTectonicUi));
-    const bm = $('nav-brand-mode');
-    if (bm) bm.textContent = isTect ? 'TEKTONİK' : viewer.getDataset().toUpperCase();
-    const pb = $('btn-sim-play');
-    if (pb) pb.textContent = st.mode === 'paused' ? '▶' : '⏸';
-    document.querySelectorAll('.sim-spd-btn').forEach((b) => {
-      const active = st.mode !== 'paused' && b.dataset.smode === st.mode && Number(b.dataset.smult) === Number(st.mult);
-      b.classList.toggle('active', active);
-    });
-    const clk = $('sim-clock');
-    if (clk) {
-      const d = Math.floor(st.dayOfYear) + 1;
-      clk.textContent = `T = ${Number(st.myr || 0).toFixed(1)} My · Gün ${d} · ${seasonName(st.dayOfYear)}`;
-    }
-    const met = $('sim-metrics');
-    if (met && st.metrics) {
-      const m = st.metrics;
-      met.innerHTML = `
-        <span>Kara: <strong>${m.landPct}%</strong></span>
-        <span>Doruk: <strong>+${m.maxElevM} m</strong></span>
-        <span>Hendek: <strong>${m.minElevM} m</strong></span>
-        <span>Çöl: <strong>${m.desertLandPct}%</strong></span>
-        <span>Orman: <strong>${m.forestLandPct}%</strong></span>
-        <span>Sistem: <strong>${m.activeSystems ?? 0}</strong></span>
-      `;
-    }
-  }
-
-  // UI bağlamaları
   $('btn-export-flat')?.addEventListener('click', async () => {
     const btn = $('btn-export-flat');
     btn.disabled = true;
@@ -483,12 +413,6 @@ async function boot() {
       $('btn-export-flat')?.classList.toggle('hidden', b.dataset.proj !== 'flat');
       closePopovers();
     });
-  });
-
-  $('btn-toggle-tectonic-ui')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    showTectonicUi = !showTectonicUi;
-    syncSimUI(viewer.getSimState());
   });
 
   document.querySelectorAll('.mode-btn').forEach((b) => {
@@ -531,19 +455,7 @@ async function boot() {
   $('btn-toggle-events')?.addEventListener('click', () => { $('chk-events').checked = !$('chk-events').checked; syncEventsUI(); });
   $('chk-forest').addEventListener('change', (e) => { viewer.viewState.showForest = e.target.checked; viewer.markOverlayDirty(); });
   $('chk-grid').addEventListener('change', (e) => { viewer.viewState.showGrid = e.target.checked; });
-  document.querySelectorAll('.data-btn').forEach((b) => {
-    b.addEventListener('click', async () => {
-      const ok = await viewer.setDataset(b.dataset.dataset);
-      const cur = viewer.getDataset();
-      document.querySelectorAll('.data-btn').forEach((x) => x.classList.toggle('active', x.dataset.dataset === cur));
-      refreshLists();
-      updateLegend(viewer.viewState.mode);
-      syncSimUI(viewer.getSimState());
-      if (!ok) b.title = 'Veri yüklenemedi';
-    });
-  });
-
-  // RÜZGÂR / AKINTI katmanları (yalnız G0/G1.5; tektonikte anlamsız)
+  // RÜZGÂR / AKINTI katmanları 
   const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   const flowOn = { wind: false, cur: false };
   function syncFlowUI() {
@@ -554,7 +466,6 @@ async function boot() {
   }
   for (const [k, btn] of [['wind', 'btn-toggle-wind'], ['cur', 'btn-toggle-current']]) {
     $(btn)?.addEventListener('click', async () => {
-      if (viewer.getDataset() === 'tectonic') { showToast('Rüzgâr/akıntı yalnız G0 ve G1.5 verisinde'); return; }
       flowOn[k] = !flowOn[k];
       syncFlowUI();
       const ok = await viewer.setFlowLayer(k === 'wind' ? 'wind' : 'cur', flowOn[k]);
@@ -567,60 +478,6 @@ async function boot() {
     viewer.setFlowMonth(m + 0.5);
   });
 
-  // Simülasyon zaman denetimi & parametreleri
-  function readSimParams() {
-    return {
-      seed: Math.max(1, parseInt($('inp-sim-seed').value || '42', 10) || 42),
-      plates: Number($('rng-sim-plates').value || 12),
-      seaLevelM: Number($('rng-sim-sea').value || 0),
-      axialTiltDeg: Number($('rng-sim-tilt').value || 23.4)
-    };
-  }
-
-  $('btn-sim-play')?.addEventListener('click', () => viewer.toggleSimPause());
-  document.querySelectorAll('.sim-spd-btn').forEach((b) => {
-    b.addEventListener('click', () => {
-      viewer.setSimSpeed(b.dataset.smode, Number(b.dataset.smult));
-    });
-  });
-  $('btn-sim-t0')?.addEventListener('click', () => {
-    const p = readSimParams();
-    viewer.resetSupercontinent({ ...p, autoStart: true, startMult: 5 });
-    showToast(`T=0 Ana Süperkıta başlatıldı (tohum ${p.seed})`);
-  });
-  $('btn-sim-rand')?.addEventListener('click', () => {
-    $('inp-sim-seed').value = String(1 + Math.floor(Math.random() * 99999));
-  });
-  $('rng-sim-plates')?.addEventListener('input', (e) => {
-    $('val-sim-plates').textContent = e.target.value;
-    viewer.setSimParams({ plates: Number(e.target.value) });
-  });
-  $('rng-sim-sea')?.addEventListener('input', (e) => {
-    $('val-sim-sea').textContent = `${e.target.value} m`;
-    viewer.setSimParams({ seaLevelM: Number(e.target.value) });
-  });
-  $('rng-sim-tilt')?.addEventListener('input', (e) => {
-    $('val-sim-tilt').textContent = `${Number(e.target.value).toFixed(1)}°`;
-    viewer.setSimParams({ axialTiltDeg: Number(e.target.value) });
-  });
-  $('btn-sim-start-t0')?.addEventListener('click', () => {
-    const p = readSimParams();
-    viewer.resetSupercontinent({ ...p, autoStart: true, startMult: 5 });
-    closePopovers();
-    showToast(`Ana kütleden tektonik evrim başladı (tohum ${p.seed})`);
-  });
-  $('btn-sim-refine')?.addEventListener('click', () => {
-    viewer.refineTectonics();
-    showToast('512×256 Priority-Flood hidrolojisi hesaplanıyor…');
-  });
-  $('btn-sim-gh')?.addEventListener('click', async () => {
-    const p = readSimParams();
-    const myr = Math.round(viewer.getSimState().myr || 150);
-    const summary = `seed=${p.seed}, plates=${p.plates}, myr=${myr}, sea_level=${p.seaLevelM}, tilt=${p.axialTiltDeg}, erosion=35`;
-    try { await navigator.clipboard.writeText(summary); } catch {}
-    showToast(`Parametreler kopyalandı — GitHub Actions açılıyor`);
-    window.open('https://github.com/uyyurdakul/ag-cagi-kure/actions/workflows/simulate-planet.yml', '_blank', 'noopener');
-  });
   $('chk-countries').addEventListener('change', (e) => { viewer.viewState.showCountries = e.target.checked; });
   $('chk-contours').addEventListener('change', (e) => { viewer.viewState.showContours = e.target.checked; });
   $('chk-rings').addEventListener('change', (e) => { viewer.viewState.showRings = e.target.checked; viewer.markOverlayDirty(); });
@@ -786,11 +643,8 @@ async function boot() {
   try {
     WORLD = await viewer.init();
     window.__agViewer = viewer; // canlı doğrulama ve FPS ölçümü için
-    const curDs = viewer.getDataset();
-    document.querySelectorAll('.data-btn').forEach((x) => x.classList.toggle('active', x.dataset.dataset === curDs));
     populateCountrySelect();
     refreshLists();
-    syncSimUI(viewer.getSimState());
     $('status-overlay').classList.add('hidden');
   } catch (err) {
     $('status-title').textContent = 'Başlatma Hatası';
