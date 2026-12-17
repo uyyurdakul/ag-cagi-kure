@@ -42,6 +42,7 @@ ITCZ_K = 0.30         # ITCZ kayması / güneş dikliği
 R_STOMMEL = 2.0e-6    # 1/s, dip sürtünmesi (batı sınır katmanı ~ r/β ≈ 90 km)
 H_EFF = 400.0         # m, yüzey akıntısı için etkin kalınlık (göstergedir; kalibre değil)
 H_EKMAN = 40.0
+LAT_MAX = 86.0        # ° : bunun ötesi kutup başlığı (ada gibi ψ sabiti); 80-86° kutup çevresi bandı açık deniz
 MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
 
 dlam = 2 * np.pi / W
@@ -142,6 +143,11 @@ def stress(u, v):
 
 # ---------- Stommel ----------
 class Stommel:
+    """Köşe-ψ Stommel çözücüsü. Sınırlar: her kara/ada bileşeni (kutup başlığı dahil) ψ = sabit; en büyük bileşen
+    ψ = 0 referans, diğerlerinin sabiti bilinmeyen (süper düğüm). Süper düğüm denklemi, bileşenin köşe denklemlerinin
+    cosφ (alan) ağırlıklı toplamıdır: kesikli Stokes ile ada çevresinde dolaşım koşulu r∮U·dl = ∮τ·dl/ρ0 olur.
+    |enlem| > LAT_MAX köşeleri kutup başlığına katılır; aradaki kutup çevresi deniz bandı serbest akar."""
+
     def __init__(self, ocean):
         self.ocean = ocean
         latv = 90.0 - np.arange(H + 1) * 180.0 / H
@@ -149,13 +155,32 @@ class Stommel:
         cl = np.roll(ocean, 1, 1)  # sütun i-1
         ok = np.zeros((H + 1, W), bool)
         ok[1:H] = ocean[:-1] & ocean[1:] & cl[:-1] & cl[1:]
-        ok &= (np.abs(latv) <= 80.0)[:, None]
+        ok &= (np.abs(latv) <= LAT_MAX)[:, None]
         self.ok = ok
-        idx = -np.ones((H + 1, W), np.int64)
-        idx[ok] = np.arange(ok.sum())
-        self.idx = idx
-        n = int(ok.sum())
-        jj, ii = np.nonzero(ok)
+        # sınır bileşenleri (boylamda sarar)
+        lab, nl = ndi.label(~ok)
+        par_ = np.arange(nl + 1)
+        def find(q):
+            while par_[q] != q:
+                par_[q] = par_[par_[q]]; q = par_[q]
+            return q
+        for j in np.nonzero(~ok[:, 0] & ~ok[:, -1])[0]:
+            ra, rb = find(lab[j, 0]), find(lab[j, -1])
+            par_[max(ra, rb)] = min(ra, rb)
+        comp = np.array([find(q) for q in range(nl + 1)])[lab]
+        ids, cnt = np.unique(comp[~ok], return_counts=True)
+        self.ref = int(ids[np.argmax(cnt)])
+        self.isl = [int(q) for q in ids if q != self.ref]
+        no = int(ok.sum())
+        node = -np.ones((H + 1, W), np.int64)          # -1 = referans (ψ=0)
+        node[ok] = np.arange(no)
+        for t, q in enumerate(self.isl):
+            node[comp == q] = no + t
+        self.comp, self.node, self.no = comp, node, no
+        n = no + len(self.isl)
+        # her köşe için 4 komşu katsayısı (kutup satırları 0 ve H hariç: başlığın içi, toplamda birbirini götürür)
+        jj, ii = np.nonzero(np.ones((H + 1, W), bool)[1:H])
+        jj = jj + 1
         phi = np.radians(latv[jj])
         cphi = np.cos(phi)
         cn = np.cos(phi + dphi / 2)
@@ -164,13 +189,24 @@ class Stommel:
         an = R_STOMMEL * cn / (cphi * dphi ** 2)
         as_ = R_STOMMEL * cs / (cphi * dphi ** 2)
         b = 2 * OMEGA / (2 * dlam)
-        rows, cols, vals = [np.arange(n)], [np.arange(n)], [-(2 * ax + an + as_)]
+        nc = node[jj, ii]
+        isoc = ok[jj, ii]
+        w = cphi                                        # süper düğüm satır ağırlığı (alan)
+        rows, cols, vals = [nc[isoc]], [nc[isoc]], [-(2 * ax + an + as_)[isoc]]
         for dj, di, c in ((0, 1, ax + b), (0, -1, ax - b), (-1, 0, an), (1, 0, as_)):
-            nb = idx[jj + dj, (ii + di) % W]
-            m = nb >= 0
-            rows.append(np.arange(n)[m]); cols.append(nb[m]); vals.append(c[m])
+            jn, inn = jj + dj, (ii + di) % W
+            nn = node[jn, inn]
+            # okyanus satırı: komşu sütunu (referans düşer)
+            m = isoc & (nn >= 0)
+            rows.append(nc[m]); cols.append(nn[m]); vals.append(c[m])
+            # ada satırı: yalnız bileşen dışı komşular; köşegen = -Σ (satır toplamı 0 özdeşliği)
+            mi = (~isoc) & (nc >= 0) & (comp[jn, inn] != comp[jj, ii])
+            rows.append(nc[mi]); cols.append(nc[mi]); vals.append(-(w * c)[mi])
+            m2 = mi & (nn >= 0)
+            rows.append(nc[m2]); cols.append(nn[m2]); vals.append((w * c)[m2])
         A = sp.csc_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
-        log(f"Stommel: {n} bilinmeyen, LU...")
+        self.wc = np.cos(np.radians(latv))[:, None] * np.ones((1, W))
+        log(f"Stommel: {no} okyanus köşesi + {len(self.isl)} ada/kutup sabiti (referans bileşen {int(cnt.max())} köşe), LU...")
         self.lu = spl.splu(A, permc_spec="COLAMD")
 
     def solve(self, taux, tauy):
@@ -182,9 +218,19 @@ class Stommel:
         cv = np.zeros((H + 1, W))
         c = np.roll(curl, 1, 1)
         cv[1:H] = 0.25 * (curl[:-1] + curl[1:] + c[:-1] + c[1:])
-        rhs = (cv * R ** 2 / RHO_W)[self.ok]
+        f = cv * R ** 2 / RHO_W
+        rhs = np.zeros(self.no + len(self.isl))
+        rhs[:self.no] = f[self.ok]
+        isl_n = self.node[~self.ok]
+        m = isl_n >= 0
+        np.add.at(rhs, isl_n[m], (self.wc * f)[~self.ok][m])
+        sol = self.lu.solve(rhs)
+        assert np.all(np.isfinite(sol)), "Stommel çözümü sonlu değil"
         psi = np.zeros((H + 1, W))
-        psi[self.ok] = self.lu.solve(rhs)
+        psi[self.ok] = sol[:self.no]
+        for t, q in enumerate(self.isl):
+            psi[self.comp == q] = sol[self.no + t]
+        self.island_psi = {int(q): float(sol[self.no + t]) for t, q in enumerate(self.isl)}
         return psi
 
     def velocity(self, psi):
@@ -277,6 +323,7 @@ def main():
     P_hpa = P / 100.0 + 1013.0
     Uy, Vy = U.mean(0), V.mean(0)
 
+    res = {}
     st = Stommel(ocean)
     sets = {"yillik": (TX.mean(0), TY.mean(0)), "ocak": (TX[0], TY[0]), "temmuz": (TX[6], TY[6])}
     CU = np.zeros((3, H, W), np.float32); CV = np.zeros_like(CU); CG = np.zeros_like(CU); CGV = np.zeros_like(CU); CC = np.zeros((3, H, W), np.int8)
@@ -296,11 +343,16 @@ def main():
         CC[k] = classify(ug, vg, ocean, latc[:, None] * np.ones((1, W)))
         faces[name] = (ue, uw, vn, vs, psi)
         log(f"akıntı {name}: ψ [{psi.min() / 1e6:.1f}, {psi.max() / 1e6:.1f}] Sv, hız max {np.hypot(uc, vc).max():.2f} m/s")
+        ip = st.island_psi
+        pol = {k: ip.get(int(st.comp[r, 0]), 0.0) / 1e6 for k, r in (("K", 0), ("G", H))}
+        log(f"  ada/kutup ψ sabitleri ({len(ip)}): [{min(ip.values()) / 1e6:.1f}, {max(ip.values()) / 1e6:.1f}] Sv; kutup başlığı K {pol['K']:.1f} G {pol['G']:.1f} Sv (referans 0)")
+        res[f"ada_psi_Sv_{name}"] = [round(v / 1e6, 2) for v in ip.values()]
+        res[f"kutup_psi_Sv_{name}"] = pol
     UP = np.stack([upwelling(TX[m], TY[m], ocean) for m in range(12)])
     UPy = UP.mean(0)
 
     # ---------- doğrulama ----------
-    res = {}
+    res.update({})
     # 1. karada akıntı 0
     assert np.all(CU[:, land] == 0) and np.all(CV[:, land] == 0), "karada akıntı != 0"
     res["karada_akinti_sifir"] = True
@@ -407,7 +459,7 @@ def main():
         "script": "scripts/sim_ruzgar_akinti.py", "files": files, "months": MONTHS,
         "params": dict(P_AMP=P_AMP, K_THERM=K_THERM, ITCZ_K=ITCZ_K, CD=CD, R_FRIC_AIR=R_FRIC_AIR, R_STOMMEL=R_STOMMEL, H_EFF=H_EFF, H_EKMAN=H_EKMAN),
         "assertions": res,
-        "notes": "Akıntı hızı göreli göstergedir (H_EFF kalibre değil). Kıyı normal akısı köşe-ψ yöntemiyle tam 0. Adalar ψ=0 kabul edildi.",
+        "notes": "Akıntı hızı göreli göstergedir (H_EFF kalibre değil). Kıyı normal akısı köşe-ψ yöntemiyle tam 0. Her ada ve kutup başlığı ayrı ψ sabiti (dolaşım koşulu, en büyük kara ψ=0); 86° ötesi kutup başlığı.",
     }
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     log("yazıldı:", OUT)
