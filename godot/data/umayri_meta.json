@@ -1,0 +1,18 @@
+{
+ "n": 513,
+ "boyut_m": 2048.0,
+ "adim_m": 4.0,
+ "kaynak": "public/data/g0_4320",
+ "kaba_piksel": [
+  2436,
+  1113
+ ],
+ "kaba_taban_kot_m": 186.9382781982422,
+ "min_m": 0.0,
+ "max_m": 51.68937225514651,
+ "nehir_yon": [
+  0.6603650015922564,
+  0.750944781373477
+ ],
+ "tahmin": "Ayrinti sentetik fraktal; G0 verisi ~9 km/piksel oldugu icin yalniz taban kot, egim ve nehir yonu gercek."
+}
