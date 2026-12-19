@@ -26,7 +26,7 @@ from PIL import Image
 
 SRC_ROOT = Path(r"C:\Users\yurda\Desktop\Antigravity\Beynim\notes\hikaye-evreni\evren-harita-animasyonu")
 WEB_ROOT = Path(__file__).resolve().parent.parent
-OUT_DATA = Path(os.environ["G0_OUT"]) if os.environ.get("G0_OUT") else WEB_ROOT / "public" / "data"   # G0_OUT: ör. public/data/g0_4320
+OUT_DATA = Path(os.environ["G0_OUT"]) if os.environ.get("G0_OUT") else WEB_ROOT / "public" / "data"   # G0_OUT: ör. _arsiv/data/g0_4320 (yayına girmez)
 OUT_DATA.mkdir(parents=True, exist_ok=True)
 
 W = int(os.environ.get("G0_W", 2048))     # G0_W=4320 -> 4320x2160 (viewer'ın G0 anahtarı 2048x1024 sabit; bkz. rapor)
