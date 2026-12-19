@@ -838,6 +838,9 @@ void main() {
       vec3 deepBed = mix(vec3(0.05, 0.19, 0.31), abyssBed, smoothstep(0.02, 0.30, dT)); // sığdan hızla koyu mavi
       vec3 nearBed = mix(deepBed, vec3(0.26, 0.46, 0.44), bedSand * 0.85 * (1.0 - smoothstep(0.0, 120.0, -zEff)));
       col = mix(farBed, nearBed * (0.93 + 0.14 * brushBand), nearK);
+      // delta/iç kanal: nehir dokusu suda da varsa nehir rengi (veri: build_world_data.py chan_t)
+      float chanT = uShowRivers > 0.5 ? smoothstep(0.10, 0.55, riverStr) : 0.0;
+      col = mix(col, mix(vec3(0.12, 0.62, 0.70), vec3(0.08, 0.34, 0.44), nearK), chanT);
     } else {
       // Referans Akdeniz konsept resim paleti: kireçtaşı krem + zeytin/zümrüt yeşili + sıcak kumtaşı
       float hT = clamp(zEff / 3800.0, 0.0, 1.0);
@@ -1298,6 +1301,7 @@ in vec3 vWorldPos;
 
 uniform sampler2D uElevTex;
 uniform sampler2D uMetaTex;
+uniform sampler2D uRiverTex;
 uniform float uProjMix;
 uniform float uMode;
 uniform float uShowClouds;
@@ -1660,6 +1664,12 @@ void main() {
       waterCol = mix(waterCol, iceLit, iceCov * 0.94);
       alpha = mix(alpha, 0.98, iceCov);
     }
+    // delta/iç kanal: kara içindeki sığ su nehirle aynı renk ve opaklıkta
+    float chanW = texture(uRiverTex, vec2(fract(vUV.x), clamp(vUV.y, 0.001, 0.999))).r;
+    float chanWT = smoothstep(0.10, 0.55, chanW) * (1.0 - smoothstep(60.0, 120.0, depthM));
+    vec3 chanCol = mix(vec3(0.12, 0.62, 0.70), vec3(0.08, 0.34, 0.44), nearAmp) * mix(vec3(0.20, 0.26, 0.40), vec3(1.0), dayMask) * (0.62 + 0.45 * max(dot(spN, uSunDir), 0.0) * cloudSh);
+    waterCol = mix(waterCol, chanCol, chanWT * 0.92);
+    alpha = mix(alpha, 0.96, chanWT);
     fragColor = vec4(acesTone(waterCol * 1.03), alpha);
   } else if (uUseSimAtmo > 0.5 && uMode >= 2.5 && uMode < 3.5) {
     vec4 dg = texture(uDiagTex, vec2(fract(vUV.x), clamp(vUV.y, 0.001, 0.999)));

@@ -1175,11 +1175,12 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         el.className = 'map-pin';
         el.dataset.id = item.id;
         el.addEventListener('pointerdown', (e) => {
-          if (viewState.tool !== 'orbit') return;
+          if (viewState.tool === 'section') return;
           e.stopPropagation();
           store.select(item.id);
           onSelectItem(item);
-          dragMoveId = item.id;
+          if (viewState.tool === 'orbit') { overlayDirty = true; return; } // gezinmede ad yalnız seçilir, taşınmaz
+          dragMoveId = item.id; // taşıma yalnız düzenleme (kule/yerleşim koyma) kipinde
           dragMoved = false;
           canvas.setPointerCapture(e.pointerId);
         });
@@ -1188,7 +1189,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
       }
 
       el.classList.toggle('selected', item.id === store.state.selectedId);
-      el.classList.toggle('no-hit', noHit);
+      el.classList.toggle('no-hit', viewState.tool === 'section');
 
       if (item.kind === 'tower') {
         const col = TOWER_STATUS[item.status]?.color || '#38a8b8';
@@ -1552,6 +1553,8 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uElevTex'), 0);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, metaTex);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uMetaTex'), 1);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, riverTex);
+        gl.uniform1i(gl.getUniformLocation(waterProg, 'uRiverTex'), 2);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uDetailTex'), 3);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uTopoAuxTex'), 4);
         gl.uniform1i(gl.getUniformLocation(waterProg, 'uAtmoTex'), 6);

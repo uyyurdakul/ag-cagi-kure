@@ -406,6 +406,13 @@ def build():
     shallow_u8 = np.rint(np.clip(shelf_all, 0.0, 1.0) * 255.0).astype(np.uint8)
     snow_u8 = np.rint(np.clip(np.where(polar_blend > 0.02, np.maximum(known_snow, polar_blend), known_snow) * (1.0 - river_vis * 0.65), 0.0, 1.0) * 255.0).astype(np.uint8)
     river_u8 = np.rint(np.clip(np.maximum(river_vis, valley_shape * 0.55), 0.0, 1.0) * 255.0).astype(np.uint8)
+    # Delta/iç kanal (2026-12-19, Utku: "delta doesnt work like the other parts of the river"): çoğu kara ile çevrili
+    # sığ deniz hücreleri nehir dokusuna yazılır; gölgelendirici bunları nehir rengiyle boyar (deniz tabanı grisi yerine)
+    land_frac = blur_f32(all_land.astype(np.float32), 2.5 * SCALE_HW, wrap_x=True)
+    chan = (~all_land) & (elev > -90.0)
+    chan_t = np.where(chan, np.clip((land_frac - 0.42) / 0.20, 0.0, 1.0) * np.clip((90.0 + elev) / 40.0, 0.0, 1.0), 0.0)
+    river_u8 = np.maximum(river_u8, np.rint(chan_t * 255.0).astype(np.uint8))
+    print(f"delta/iç kanal hücresi: {int((chan_t > 0.3).sum())}")
 
     meta_rgba = np.stack([region, forest_u8, shallow_u8, snow_u8], axis=-1).astype(np.uint8)
 
