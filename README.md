@@ -11,7 +11,7 @@ Bu uygulama bütünüyle yerel bilgisayarda çalışır; Firebase veya başka bi
 
 ## Araçlar ve Özellikler
 - **Coğrafya katmanı:** Başlangıçta yalnız 7 ülkenin konumu ve "Bilinmeyen Topraklar" yer alır; haritada önceden konmuş kule veya yerleşim bulunmaz.
-- **Kule & Yerleşim:** `Kule` ve `Yerleşim` araçlarıyla karaya tıklayıp nokta eklenir; `Gezin` kipinde pin sürüklenebilir, adı/durumu/kapsama yarıçapı (`km`) ve notu düzenlenir.
+- **Kule & Yerleşim:** `Kule` ve `Yerleşim` araçlarıyla karaya tıklayıp nokta eklenir; `Gezin` kipinde pin tıklanınca yalnız seçilir; taşımak için `Kule Koy` / `Yerleşim Koy` kipinde sürüklenir; geri al sürüklemeyi ve yazmayı tek adımda geri alır, adı/durumu/kapsama yarıçapı (`km`) ve notu düzenlenir.
 - **Jeodezik Kesit:** `Kesit Ölç` ile küre veya düz haritada iki nokta arası büyük daire mesafesi (`km`) ve yükseklik profili çıkarılır.
 - **Kayıt ve `G1/G2` Geçişi:** Veriler tarayıcı belleğinde (`localStorage`) tutulur ve `JSON İndir` ile `weavers_yerlesim.json` olarak dışa aktarılır. Tüm noktalar gerçek **enlem/boylam (`lat, lon`)** cinsinden saklandığı için `G1/G2` gezegen verisi hazırlandığında yalnız `scripts/build_world_data.py` yenilenir; yerleşimlerin bozulmadan korunur.
 

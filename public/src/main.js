@@ -182,7 +182,7 @@ function refreshLists() {
           <span class="status-dot" style="background:${col}"></span>
           <span class="country-name">${escapeHtml(t.name)}</span>
         </span>
-        <span class="country-counts mono">${cName}</span>
+        <span class="country-counts mono">${escapeHtml(cName)}</span>
       `;
       row.addEventListener('click', () => {
         store.select(t.id);
@@ -210,7 +210,7 @@ function refreshLists() {
           <span class="pin-glyph-settlement">${SETTLEMENT_KIND[s.settlementType]?.short || 'Y'}</span>
           <span class="country-name">${escapeHtml(s.name)}</span>
         </span>
-        <span class="country-counts mono">${stLbl} · ${cName}</span>
+        <span class="country-counts mono">${stLbl} · ${escapeHtml(cName)}</span>
       `;
       row.addEventListener('click', () => {
         store.select(s.id);
@@ -698,7 +698,7 @@ async function boot() {
   });
   $('insp-name').addEventListener('input', (e) => {
     const sel = store.getSelected();
-    if (sel) store.updateItem(sel.id, { name: e.target.value }, false);
+    if (sel) store.updateItem(sel.id, { name: e.target.value }, `name:${sel.id}`);
   });
   $('insp-country').addEventListener('change', (e) => {
     const sel = store.getSelected();
@@ -714,11 +714,11 @@ async function boot() {
     const sel = store.getSelected();
     const val = Number(e.target.value);
     $('val-insp-radius').textContent = `${val} km`;
-    if (sel && sel.kind === 'tower') store.updateItem(sel.id, { radiusKm: val }, false);
+    if (sel && sel.kind === 'tower') store.updateItem(sel.id, { radiusKm: val }, `radius:${sel.id}`);
   });
   $('insp-notes').addEventListener('input', (e) => {
     const sel = store.getSelected();
-    if (sel) store.updateItem(sel.id, { notes: e.target.value }, false);
+    if (sel) store.updateItem(sel.id, { notes: e.target.value }, `notes:${sel.id}`);
   });
   $('btn-insp-focus').addEventListener('click', () => {
     const sel = store.getSelected();

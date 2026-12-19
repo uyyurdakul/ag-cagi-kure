@@ -23,6 +23,8 @@ export function createStore(onChange) {
     nextSettlementSeq: 1,
     history: []
   };
+  let undoGroup = null; // aynı anahtarla gelen ardışık düzenlemeler (sürükleme, yazma) tek geri alma adımı
+
 
   function snapshot() {
     return JSON.stringify({
@@ -34,6 +36,7 @@ export function createStore(onChange) {
   }
 
   function pushUndo() {
+    undoGroup = null;
     state.history.push(snapshot());
     if (state.history.length > 25) state.history.shift();
   }
@@ -114,6 +117,7 @@ export function createStore(onChange) {
   }
 
   function select(id) {
+    undoGroup = null;
     state.selectedId = id;
     emit(false);
   }
@@ -121,7 +125,10 @@ export function createStore(onChange) {
   function updateItem(id, patch, recordUndo = true) {
     const item = state.towers.find((t) => t.id === id) || state.settlements.find((s) => s.id === id);
     if (!item) return null;
-    if (recordUndo) pushUndo();
+    // recordUndo: true = yeni adım, false = adım yok, metin = grup anahtarı (anahtar değişince bir adım)
+    if (typeof recordUndo === 'string') {
+      if (recordUndo !== undoGroup) { pushUndo(); undoGroup = recordUndo; }
+    } else if (recordUndo) pushUndo();
     Object.assign(item, patch);
     emit();
     return item;
@@ -198,8 +205,9 @@ export function createStore(onChange) {
     if (!parsed || !Array.isArray(parsed.towers) || !Array.isArray(parsed.settlements)) {
       throw new Error('Geçersiz JSON şeması');
     }
+    const okPos = (p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon));
     pushUndo();
-    state.towers = parsed.towers.map((t, i) => ({
+    state.towers = parsed.towers.filter(okPos).map((t, i) => ({
       id: t.id || `t_imp_${i + 1}`,
       kind: 'tower',
       name: String(t.name || `Kule ${i + 1}`),
@@ -211,7 +219,7 @@ export function createStore(onChange) {
       radiusKm: Number.isFinite(Number(t.radiusKm)) ? Number(t.radiusKm) : 320,
       notes: String(t.notes || '')
     }));
-    state.settlements = parsed.settlements.map((s, i) => {
+    state.settlements = parsed.settlements.filter(okPos).map((s, i) => {
       const st = s.type || s.settlementType || 'city';
       return {
         id: s.id || `s_imp_${i + 1}`,

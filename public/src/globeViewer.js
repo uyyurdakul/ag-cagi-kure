@@ -1181,6 +1181,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
           onSelectItem(item);
           if (viewState.tool === 'orbit') { overlayDirty = true; return; } // gezinmede ad yalnız seçilir, taşınmaz
           dragMoveId = item.id; // taşıma yalnız düzenleme (kule/yerleşim koyma) kipinde
+          dragUndoKey = `drag:${item.id}:${performance.now()}`;
           dragMoved = false;
           canvas.setPointerCapture(e.pointerId);
         });
@@ -1683,7 +1684,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
     }
   }
 
-  let dragging = false, dragMode = null, dragMoveId = null, dragMoved = false;
+  let dragging = false, dragMode = null, dragMoveId = null, dragMoved = false, dragUndoKey = null;
   let lastPx = 0, lastPy = 0, downPx = 0, downPy = 0;
   const activePointers = new Map();
   let pinchActive = false, prevPinchDist = 0, prevPinchAngle = 0, prevPinchMidX = 0, prevPinchMidY = 0;
@@ -1782,7 +1783,7 @@ export function createGlobeViewer({ canvas, pinOverlay, store, onCursor, onSecti
             lon: Number(hit.lon.toFixed(4)),
             elevM: Math.round(d.elevM),
             country: d.countryId || 'unknown'
-          }, false);
+          }, dragUndoKey);
           overlayDirty = true;
           if (item) onSelectItem(item);
         }
