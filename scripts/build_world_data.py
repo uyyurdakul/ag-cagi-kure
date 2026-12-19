@@ -24,8 +24,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-SRC_ROOT = Path(r"C:\Users\yurda\Desktop\Antigravity\Beynim\notes\hikaye-evreni\evren-harita-animasyonu")
 WEB_ROOT = Path(__file__).resolve().parent.parent
+# AG_SRC_ROOT: kaynak yükseklik/nehir verisi; varsayılan Weavers/web'in yanındaki Beynim kasası
+SRC_ROOT = Path(os.environ.get("AG_SRC_ROOT") or WEB_ROOT.parent.parent / "Beynim" / "notes" / "hikaye-evreni" / "evren-harita-animasyonu")
+if not (SRC_ROOT / "doku_v5" / "h_final.npy").exists():
+    raise SystemExit(f"Kaynak veri yok: {SRC_ROOT / 'doku_v5' / 'h_final.npy'} (AG_SRC_ROOT ile yol ver)")
 OUT_DATA = Path(os.environ["G0_OUT"]) if os.environ.get("G0_OUT") else WEB_ROOT / "public" / "data"   # G0_OUT: ör. _arsiv/data/g0_4320 (yayına girmez)
 OUT_DATA.mkdir(parents=True, exist_ok=True)
 
