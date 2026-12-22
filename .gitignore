@@ -3,3 +3,4 @@ __pycache__/
 *.b64.txt
 public/ref/
 _arsiv/
+_site/

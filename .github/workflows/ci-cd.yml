@@ -1,0 +1,92 @@
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Simülasyon iş akışının GITHUB_TOKEN ile ittiği commit "push" tetiklemez; bitince buradan yakalanır.
+  workflow_run:
+    workflows: ["Ağ Çağı · Tektonik ve İklim Simülasyonu"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Sözdizimi denetimi
+        run: |
+          for f in public/src/*.js scripts/*.mjs; do node --check "$f"; done
+          python -m py_compile scripts/*.py
+
+      - name: Birim testleri
+        run: |
+          for t in scripts/test_*.mjs; do node "$t"; done
+
+      - name: Playwright kur
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Duman testi (küre tarayıcıda açılıyor mu)
+        run: |
+          scripts/yayin_hazirla.sh
+          node scripts/duman_testi.mjs _site
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      # Pages kaynağı "GitHub Actions" yapılmadıysa dağıtım atlanır; o durumda GitHub main'i kendisi yayınlamaya devam eder.
+      - name: Pages kaynağını oku
+        id: kaynak
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tur=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "tur=$tur" >> "$GITHUB_OUTPUT"
+          if [ "$tur" != "workflow" ]; then
+            echo "::notice::Pages kaynağı dal ($tur). Testten geçmeden yayın olmaması için Settings > Pages > Source: GitHub Actions seçin."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.kaynak.outputs.tur == 'workflow'
+
+      - run: scripts/yayin_hazirla.sh
+        if: steps.kaynak.outputs.tur == 'workflow'
+
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.kaynak.outputs.tur == 'workflow'
+        with:
+          path: _site
+
+      - uses: actions/deploy-pages@v5
+        id: pages
+        if: steps.kaynak.outputs.tur == 'workflow'
